@@ -1,0 +1,342 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+}
+// ==========================================
+// ENUMS DO SISTEMA
+// ==========================================
+
+enum BusinessType {
+  RETAIL
+  RESTAURANT
+  SERVICES
+  PHARMACY
+  CREDIT
+}
+
+enum Role {
+  ADMIN
+  MANAGER
+  CASHIER
+  ATTENDANT
+}
+
+enum PaymentMethod {
+  CASH
+  MPESA
+  EMOLA
+  POS_CARD
+  BANK_TRANSFER
+  CREDIT_ACCOUNT
+}
+
+enum CashStatus {
+  OPEN
+  CLOSED
+}
+
+enum CashMovementType {
+  SUPPLY
+  BLEED
+  SALE_IN
+}
+
+enum ServiceOrderStatus {
+  PENDING
+  IN_PROGRESS
+  READY
+  DELIVERED
+  CANCELLED
+}
+
+enum TableStatus {
+  FREE
+  OCCUPIED
+  BILL_REQUESTED
+}
+
+enum LoanStatus {
+  PENDING
+  ACTIVE
+  PAID
+  DEFAULTED
+}
+
+// ==========================================
+// CORE TRANSVERSAL (TENANT & UTILIZADORES)
+// ==========================================
+
+model Tenant {
+  id              String          @id @default(uuid())
+  name            String
+  nuit            String          @unique
+  address         String?
+  phone           String
+  businessType    BusinessType    @map("business_type")
+  hasTableService Boolean         @default(false) @map("has_table_service")
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+
+  users            User[]
+  categories       Category[]
+  products         Product[]
+  customers        Customer[]
+  suppliers        Supplier[]
+  cashRegisters    CashRegister[]
+  sales            Sale[]
+  serviceOrders    ServiceOrder[]
+  restaurantTables RestaurantTable[]
+  loans            Loan[]
+
+  @@map("tenants")
+}
+
+model User {
+  id        String   @id @default(uuid())
+  tenantId  String   @map("tenant_id")
+  name      String
+  email     String   @unique
+  password  String
+  role      Role     @default(CASHIER)
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  cashRegisters CashRegister[]
+  sales         Sale[]
+  serviceOrders ServiceOrder[]
+
+  @@map("users")
+}
+
+// ==========================================
+// CATÁLOGO & INVENTÁRIO
+// ==========================================
+
+model Category {
+  id       String    @id @default(uuid())
+  tenantId String    @map("tenant_id")
+  name     String
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  products Product[]
+
+  @@map("categories")
+}
+
+model Product {
+  id         String   @id @default(uuid())
+  tenantId   String   @map("tenant_id")
+  categoryId String   @map("category_id")
+  name       String
+  barcode    String?
+  price      Decimal  @db.Decimal(12, 2)
+  costPrice  Decimal? @map("cost_price") @db.Decimal(12, 2)
+  stockQty   Decimal  @default(0) @map("stock_qty") @db.Decimal(12, 3)
+  minStock   Decimal? @default(5) @map("min_stock") @db.Decimal(12, 3)
+  isService  Boolean  @default(false) @map("is_service")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  tenant    Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  category  Category           @relation(fields: [categoryId], references: [id])
+  saleItems SaleItem[]
+  batches   PharmacyBatch[]
+  recipes   RecipeIngredient[]
+
+  @@index([tenantId, barcode])
+  @@map("products")
+}
+
+model RecipeIngredient {
+  id            String  @id @default(uuid())
+  productId     String  @map("product_id")
+  rawMaterialId String  @map("raw_material_id")
+  quantity      Decimal @db.Decimal(12, 3)
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@map("recipe_ingredients")
+}
+
+model PharmacyBatch {
+  id          String   @id @default(uuid())
+  tenantId    String   @map("tenant_id")
+  productId   String   @map("product_id")
+  batchNumber String   @map("batch_number")
+  quantity    Decimal  @db.Decimal(12, 3)
+  expiryDate  DateTime @map("expiry_date")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, expiryDate])
+  @@map("pharmacy_batches")
+}
+
+// ==========================================
+// CLIENTES & FORNECEDORES
+// ==========================================
+
+model Customer {
+  id          String   @id @default(uuid())
+  tenantId    String   @map("tenant_id")
+  name        String
+  nuit        String?
+  phone       String?
+  email       String?
+  creditLimit Decimal  @default(0) @map("credit_limit") @db.Decimal(12, 2)
+  balance     Decimal  @default(0) @db.Decimal(12, 2)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  sales         Sale[]
+  serviceOrders ServiceOrder[]
+  loans         Loan[]
+
+  @@map("customers")
+}
+
+model Supplier {
+  id        String   @id @default(uuid())
+  tenantId  String   @map("tenant_id")
+  name      String
+  nuit      String?
+  phone     String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("suppliers")
+}
+
+// ==========================================
+// CAIXA & TRANSAÇÕES POS
+// ==========================================
+
+model CashRegister {
+  id             String     @id @default(uuid())
+  tenantId       String     @map("tenant_id")
+  userId         String     @map("user_id")
+  openingBalance Decimal    @map("opening_balance") @db.Decimal(12, 2)
+  closingBalance Decimal?   @map("closing_balance") @db.Decimal(12, 2)
+  systemBalance  Decimal?   @map("system_balance") @db.Decimal(12, 2)
+  discrepancy    Decimal?   @db.Decimal(12, 2)
+  status         CashStatus @default(OPEN)
+  openedAt       DateTime   @default(now()) @map("opened_at")
+  closedAt       DateTime?  @map("closed_at")
+
+  tenant    Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user      User           @relation(fields: [userId], references: [id])
+  movements CashMovement[]
+  sales     Sale[]
+
+  @@map("cash_registers")
+}
+
+model CashMovement {
+  id             String           @id @default(uuid())
+  cashRegisterId String           @map("cash_register_id")
+  type           CashMovementType
+  amount         Decimal          @db.Decimal(12, 2)
+  reason         String?
+  createdAt      DateTime         @default(now()) @map("created_at")
+
+  cashRegister CashRegister @relation(fields: [cashRegisterId], references: [id], onDelete: Cascade)
+
+  @@map("cash_movements")
+}
+
+model Sale {
+  id             String        @id @default(uuid())
+  tenantId       String        @map("tenant_id")
+  userId         String        @map("user_id")
+  cashRegisterId String        @map("cash_register_id")
+  customerId     String?       @map("customer_id")
+  totalAmount    Decimal       @map("total_amount") @db.Decimal(12, 2)
+  discount       Decimal       @default(0) @db.Decimal(12, 2)
+  paymentMethod  PaymentMethod @map("payment_method")
+  createdAt      DateTime      @default(now()) @map("created_at")
+
+  tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id])
+  cashRegister CashRegister @relation(fields: [cashRegisterId], references: [id])
+  customer     Customer?    @relation(fields: [customerId], references: [id])
+  items        SaleItem[]
+
+  @@index([tenantId, createdAt])
+  @@map("sales")
+}
+
+model SaleItem {
+  id        String  @id @default(uuid())
+  saleId    String  @map("sale_id")
+  productId String  @map("product_id")
+  quantity  Decimal @db.Decimal(12, 3)
+  unitPrice Decimal @map("unit_price") @db.Decimal(12, 2)
+  total     Decimal @db.Decimal(12, 2)
+
+  sale    Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+
+  @@map("sale_items")
+}
+
+// ==========================================
+// MÓDULOS ESPECÍFICOS
+// ==========================================
+
+model RestaurantTable {
+  id        String      @id @default(uuid())
+  tenantId  String      @map("tenant_id")
+  number    Int
+  name      String?
+  status    TableStatus @default(FREE)
+  createdAt DateTime    @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("restaurant_tables")
+}
+
+model ServiceOrder {
+  id            String             @id @default(uuid())
+  tenantId      String             @map("tenant_id")
+  customerId    String             @map("customer_id")
+  userId        String             @map("user_id")
+  title         String
+  description   String?
+  totalAmount   Decimal            @map("total_amount") @db.Decimal(12, 2)
+  depositAmount Decimal            @default(0) @map("deposit_amount") @db.Decimal(12, 2)
+  status        ServiceOrderStatus @default(PENDING)
+  deliveryDate  DateTime?          @map("delivery_date")
+  createdAt     DateTime           @default(now()) @map("created_at")
+  updatedAt     DateTime           @updatedAt @map("updated_at")
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customer Customer @relation(fields: [customerId], references: [id])
+  user     User     @relation(fields: [userId], references: [id])
+
+  @@map("service_orders")
+}
+
+model Loan {
+  id           String     @id @default(uuid())
+  tenantId     String     @map("tenant_id")
+  customerId   String     @map("customer_id")
+  principal    Decimal    @db.Decimal(12, 2)
+  interestRate Decimal    @map("interest_rate") @db.Decimal(5, 2)
+  totalAmount  Decimal    @map("total_amount") @db.Decimal(12, 2)
+  status       LoanStatus @default(PENDING)
+  collateral   String?
+  dueDate      DateTime   @map("due_date")
+  createdAt    DateTime   @default(now()) @map("created_at")
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customer Customer @relation(fields: [customerId], references: [id])
+
+  @@map("loans")
+}
