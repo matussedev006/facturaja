@@ -1,12 +1,13 @@
-import dotenv from 'dotenv';
-import path from 'path';
+import dotenv from "dotenv";
+import path from "path";
 
 // Carrega o .env localizado em apps/api/.env
-dotenv.config({ path: path.resolve(__dirname, '../.env') });
+dotenv.config({ path: path.resolve(__dirname, "../.env") });
 
-import express from 'express';
-import cors from 'cors';
-import { authRoutes } from './modules/auth.routes';
+import express from "express";
+import cors from "cors";
+import { authRoutes } from "./modules/auth.routes";
+import { cashRoutes } from "./modules/cash.routes";
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -15,10 +16,11 @@ app.use(cors());
 app.use(express.json());
 
 // Rotas do Core Transversal
-app.use('/api/auth', authRoutes);
+app.use("/api/auth", authRoutes);
+app.use("/api/cash", cashRoutes);
 
-app.get('/health', (req, res) => {
-  res.json({ status: 'OK', system: 'FacturaJá API Operational' });
+app.get("/health", (req, res) => {
+  res.json({ status: "OK", system: "FacturaJá API Operational" });
 });
 
 app.listen(PORT, () => {
