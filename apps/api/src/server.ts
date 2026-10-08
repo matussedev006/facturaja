@@ -8,6 +8,7 @@ import express from "express";
 import cors from "cors";
 import { authRoutes } from "./modules/auth.routes";
 import { cashRoutes } from "./modules/cash.routes";
+import { productRoutes } from "./modules/product.routes";
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -18,6 +19,7 @@ app.use(express.json());
 // Rotas do Core Transversal
 app.use("/api/auth", authRoutes);
 app.use("/api/cash", cashRoutes);
+app.use("/api/catalog", productRoutes);
 
 app.get("/health", (req, res) => {
   res.json({ status: "OK", system: "FacturaJá API Operational" });
