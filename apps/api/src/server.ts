@@ -16,6 +16,7 @@ import { serviceOrderRoutes } from "./modules/service-order.routes";
 import { customerRoutes } from "./modules/customer.routes";
 import { loanRoutes } from "./modules/loan.routes";
 import { pharmacyRoutes } from "./modules/pharmacy.routes";
+import { dashboardRoutes } from './modules/dashboard.routes'; // Import
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -34,6 +35,7 @@ app.use("/api/service-orders", serviceOrderRoutes);
 app.use("/api/customers", customerRoutes);
 app.use("/api/loans", loanRoutes);
 app.use("/api/pharmacy", pharmacyRoutes);
+app.use("/api/dashboard", dashboardRoutes);
 
 app.get("/health", (req, res) => {
   res.json({ status: "OK", system: "FacturaJá API Operational" });
