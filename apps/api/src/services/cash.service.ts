@@ -71,11 +71,15 @@ export class CashService {
       throw new Error('Caixa não encontrado ou já se encontra fechado.');
     }
 
-    // Total de vendas registadas pelo sistema no turno
-    const totalSales = register.sales.reduce(
-      (acc, sale) => acc + Number(sale.totalAmount),
-      0
-    );
+    // Apenas vendas em dinheiro afetam o saldo físico da gaveta
+    const totalCashSales = register.sales
+      .filter((sale) => sale.paymentMethod === 'CASH')
+      .reduce((acc, sale) => acc + Number(sale.totalAmount), 0);
+
+    // Totais de vendas por outro método (apenas para relatório)
+    const totalDigitalSales = register.sales
+      .filter((sale) => sale.paymentMethod !== 'CASH')
+      .reduce((acc, sale) => acc + Number(sale.totalAmount), 0);
 
     // Soma de Suprimentos (+) e Sangrias (-)
     const totalSupplies = register.movements
@@ -86,11 +90,11 @@ export class CashService {
       .filter((m) => m.type === 'BLEED')
       .reduce((acc, m) => acc + Number(m.amount), 0);
 
-    // Saldo teórico do sistema = Fundo Inicial + Vendas + Suprimentos - Sangrias
+    // Saldo teórico da gaveta = Fundo Inicial + Vendas em Cash + Suprimentos - Sangrias
     const systemBalance =
-      Number(register.openingBalance) + totalSales + totalSupplies - totalBleeds;
+      Number(register.openingBalance) + totalCashSales + totalSupplies - totalBleeds;
 
-    // Divergência = Contagem Física do Operador - Saldo Teórico
+    // Divergência = Contagem Física do Operador - Saldo Teórico da Gaveta
     const discrepancy = physicalCount - systemBalance;
 
     return await prisma.cashRegister.update({

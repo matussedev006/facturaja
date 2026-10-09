@@ -4,6 +4,7 @@ generator client {
 
 datasource db {
   provider  = "postgresql"
+  
 }
 // ==========================================
 // ENUMS DO SISTEMA
@@ -138,6 +139,7 @@ model Product {
   costPrice  Decimal? @map("cost_price") @db.Decimal(12, 2)
   stockQty   Decimal  @default(0) @map("stock_qty") @db.Decimal(12, 3)
   minStock   Decimal? @default(5) @map("min_stock") @db.Decimal(12, 3)
+  isActive  Boolean  @default(true) @map("is_active")
   isService  Boolean  @default(false) @map("is_service")
   createdAt  DateTime @default(now()) @map("created_at")
 

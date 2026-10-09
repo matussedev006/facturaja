@@ -28,9 +28,9 @@ export class ProductController {
 
   async createProduct(req: AuthenticatedRequest, res: Response) {
     try {
-      const { categoryId, name, barcode, price, costPrice, stockQuantity, minStockAlert } = req.body;
+      const { categoryId, name, barcode, price, costPrice, stockQty, minStock } = req.body;
       
-      if (!categoryId || !name || price === undefined || stockQuantity === undefined) {
+      if (!categoryId || !name || price === undefined || stockQty === undefined) {
         return res.status(400).json({ error: 'Campos obrigatórios em falta: categoryId, name, price, stockQuantity.' });
       }
 
@@ -40,8 +40,8 @@ export class ProductController {
         barcode,
         price: Number(price),
         costPrice: costPrice !== undefined ? Number(costPrice) : undefined,
-        stockQuantity: Number(stockQuantity),
-        minStockAlert: minStockAlert !== undefined ? Number(minStockAlert) : undefined,
+        stockQty: Number(stockQty),
+        minStock: minStock !== undefined ? Number(minStock) : undefined,
       });
 
       return res.status(201).json(product);

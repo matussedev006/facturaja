@@ -1,4 +1,4 @@
-import { prisma } from '../config/prisma';
+import { prisma } from "../config/prisma";
 
 export class ProductService {
   // Categoria
@@ -24,9 +24,9 @@ export class ProductService {
       barcode?: string;
       price: number;
       costPrice?: number;
-      stockQuantity: number;
-      minStockAlert?: number;
-    }
+      stockQty: number;
+      minStock?: number;
+    },
   ) {
     return await prisma.product.create({
       data: {
@@ -36,8 +36,8 @@ export class ProductService {
         barcode: data.barcode,
         price: data.price,
         costPrice: data.costPrice || 0,
-        stockQuantity: data.stockQuantity,
-        minStockAlert: data.minStockAlert || 5,
+        stockQty: data.stockQty,
+        minStock: data.minStock || 5,
       },
     });
   }
@@ -46,7 +46,7 @@ export class ProductService {
     return await prisma.product.findMany({
       where: { tenantId, isActive: true },
       include: { category: true },
-      orderBy: { name: 'asc' },
+      orderBy: { name: "asc" },
     });
   }
 }
