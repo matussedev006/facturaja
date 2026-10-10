@@ -1,4 +1,5 @@
 import { prisma } from '../config/prisma';
+import { ConflictError, NotFoundError, ValidationError } from '../errors/app-error';
 
 export class CashService {
   // Verifica se o operador já tem um caixa aberto neste turno
@@ -17,9 +18,13 @@ export class CashService {
 
   // Abertura de Caixa com Fundo de Maneio
   async openRegister(userId: string, tenantId: string, openingBalance: number) {
+    if (!Number.isFinite(openingBalance) || openingBalance < 0) {
+      throw new ValidationError('Fundo de maneio inválido.');
+    }
+
     const activeRegister = await this.getActiveRegister(userId, tenantId);
     if (activeRegister) {
-      throw new Error('Já existe um turno de caixa aberto para este operador.');
+      throw new ConflictError('Já existe um turno de caixa aberto para este operador.');
     }
 
     return await prisma.cashRegister.create({
@@ -35,32 +40,36 @@ export class CashService {
   // Registo de Suprimentos (Entradas) e Sangrias (Saídas)
   async addMovement(
     cashRegisterId: string,
+    tenantId: string,
     type: 'SUPPLY' | 'BLEED',
     amount: number,
     reason: string
   ) {
-    const register = await prisma.cashRegister.findUnique({
-      where: { id: cashRegisterId },
-    });
-
-    if (!register || register.status !== 'OPEN') {
-      throw new Error('Operação negada: O caixa precisa de estar aberto.');
+    if (!Number.isFinite(amount) || amount <= 0) {
+      throw new ValidationError('O valor da movimentação deve ser maior que zero.');
     }
 
-    return await prisma.cashMovement.create({
-      data: {
-        cashRegisterId,
-        type,
-        amount,
-        reason,
-      },
+    return await prisma.$transaction(async (tx) => {
+      const register = await tx.cashRegister.findFirst({
+        where: { id: cashRegisterId, tenantId, status: 'OPEN' },
+      });
+      if (!register) {
+        throw new NotFoundError('Operação negada: O caixa não existe ou não está aberto.');
+      }
+      return tx.cashMovement.create({
+        data: { cashRegisterId, type, amount, reason },
+      });
     });
   }
 
   // Fecho Cego de Caixa com Apuramento de Divergências
-  async closeRegister(cashRegisterId: string, physicalCount: number) {
-    const register = await prisma.cashRegister.findUnique({
-      where: { id: cashRegisterId },
+  async closeRegister(cashRegisterId: string, tenantId: string, physicalCount: number) {
+    if (!Number.isFinite(physicalCount) || physicalCount < 0) {
+      throw new ValidationError('A contagem física deve ser um valor não negativo.');
+    }
+
+    const register = await prisma.cashRegister.findFirst({
+      where: { id: cashRegisterId, tenantId },
       include: {
         sales: true,
         movements: true,
@@ -68,7 +77,7 @@ export class CashService {
     });
 
     if (!register || register.status !== 'OPEN') {
-      throw new Error('Caixa não encontrado ou já se encontra fechado.');
+      throw new NotFoundError('Caixa não encontrado ou já se encontra fechado.');
     }
 
     // Apenas vendas em dinheiro afetam o saldo físico da gaveta
@@ -97,8 +106,8 @@ export class CashService {
     // Divergência = Contagem Física do Operador - Saldo Teórico da Gaveta
     const discrepancy = physicalCount - systemBalance;
 
-    return await prisma.cashRegister.update({
-      where: { id: cashRegisterId },
+    const updated = await prisma.cashRegister.updateMany({
+      where: { id: cashRegisterId, tenantId, status: 'OPEN' },
       data: {
         closingBalance: physicalCount,
         systemBalance,
@@ -106,6 +115,14 @@ export class CashService {
         status: 'CLOSED',
         closedAt: new Date(),
       },
+    });
+
+    if (updated.count !== 1) {
+      throw new NotFoundError('Caixa não encontrado ou já se encontra fechado.');
+    }
+
+    return await prisma.cashRegister.findFirstOrThrow({
+      where: { id: cashRegisterId, tenantId },
     });
   }
 }

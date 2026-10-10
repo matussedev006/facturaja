@@ -1,4 +1,5 @@
 import { prisma } from '../config/prisma';
+import { NotFoundError, ValidationError } from '../errors/app-error';
 
 export class PharmacyService {
   // Criar um novo Lote de Medicamento/Produto
@@ -9,12 +10,17 @@ export class PharmacyService {
     quantity: number;
     expiryDate: Date;
   }) {
+    if (!Number.isFinite(data.quantity) || data.quantity <= 0 ||
+        Number.isNaN(data.expiryDate.getTime())) {
+      throw new ValidationError('A quantidade e a validade do lote são inválidas.');
+    }
+
     const product = await prisma.product.findFirst({
       where: { id: data.productId, tenantId: data.tenantId },
     });
 
     if (!product) {
-      throw new Error('Produto não encontrado.');
+      throw new NotFoundError('Produto não encontrado.');
     }
 
     return await prisma.$transaction(async (tx) => {
@@ -50,6 +56,10 @@ export class PharmacyService {
 
   // ALERTAS: Buscar lotes que vencem nos próximos N dias
   async getExpiringBatches(tenantId: string, daysThreshold: number = 30) {
+    if (!Number.isInteger(daysThreshold) || daysThreshold < 0 || daysThreshold > 3650) {
+      throw new ValidationError('O período de alerta deve estar entre 0 e 3650 dias.');
+    }
+
     const today = new Date();
     const limitDate = new Date();
     limitDate.setDate(today.getDate() + daysThreshold);

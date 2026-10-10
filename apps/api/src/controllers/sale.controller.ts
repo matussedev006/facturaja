@@ -24,8 +24,8 @@ export class SaleController {
       );
 
       return res.status(201).json(sale);
-    } catch (error: any) {
-      return res.status(400).json({ error: error.message });
+    } catch (error) {
+      throw error;
     }
   }
 
@@ -42,8 +42,8 @@ export class SaleController {
       });
 
       return res.status(200).json(sales);
-    } catch (error: any) {
-      return res.status(400).json({ error: error.message });
+    } catch (error) {
+      throw error;
     }
   }
 }

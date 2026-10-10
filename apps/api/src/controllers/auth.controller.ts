@@ -8,8 +8,8 @@ export class AuthController {
     try {
       const result = await authService.registerTenant(req.body);
       return res.status(201).json(result);
-    } catch (error: any) {
-      return res.status(400).json({ error: error.message });
+    } catch (error) {
+      throw error;
     }
   }
 
@@ -18,8 +18,8 @@ export class AuthController {
       const { email, password } = req.body;
       const result = await authService.login(email, password);
       return res.status(200).json(result);
-    } catch (error: any) {
-      return res.status(401).json({ error: error.message });
+    } catch (error) {
+      throw error;
     }
   }
 }

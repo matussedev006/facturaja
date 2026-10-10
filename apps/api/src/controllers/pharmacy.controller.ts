@@ -22,8 +22,8 @@ export class PharmacyController {
       });
 
       return res.status(201).json(batch);
-    } catch (error: any) {
-      return res.status(400).json({ error: error.message });
+    } catch (error) {
+      throw error;
     }
   }
 
@@ -37,8 +37,8 @@ export class PharmacyController {
         count: batches.length,
         batches,
       });
-    } catch (error: any) {
-      return res.status(400).json({ error: error.message });
+    } catch (error) {
+      throw error;
     }
   }
 }

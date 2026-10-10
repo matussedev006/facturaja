@@ -26,8 +26,8 @@ export class ServiceOrderController {
       });
 
       return res.status(201).json(order);
-    } catch (error: any) {
-      return res.status(400).json({ error: error.message });
+    } catch (error) {
+      throw error;
     }
   }
 
@@ -40,8 +40,8 @@ export class ServiceOrderController {
       );
 
       return res.status(200).json(orders);
-    } catch (error: any) {
-      return res.status(400).json({ error: error.message });
+    } catch (error) {
+      throw error;
     }
   }
 
@@ -61,8 +61,8 @@ export class ServiceOrderController {
       );
 
       return res.status(200).json(order);
-    } catch (error: any) {
-      return res.status(400).json({ error: error.message });
+    } catch (error) {
+      throw error;
     }
   }
 }

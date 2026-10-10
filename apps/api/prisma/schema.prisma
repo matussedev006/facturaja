@@ -85,6 +85,7 @@ model Tenant {
   nuit            String          @unique
   address         String?
   phone           String
+  logoUrl         String?         @map("logo_url") // <-- Logótipo da Empresa
   businessType    BusinessType    @map("business_type")
   hasTableService Boolean         @default(false) @map("has_table_service")
   createdAt       DateTime        @default(now()) @map("created_at")

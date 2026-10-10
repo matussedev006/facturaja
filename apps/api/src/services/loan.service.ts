@@ -1,5 +1,6 @@
 import { prisma } from '../config/prisma';
 import { LoanStatus } from '@prisma/client';
+import { NotFoundError, ValidationError } from '../errors/app-error';
 
 export class LoanService {
   // Criar Novo Empréstimo
@@ -11,12 +12,18 @@ export class LoanService {
     collateral?: string;
     dueDate: Date;
   }) {
+    if (!Number.isFinite(data.principal) || data.principal <= 0 ||
+        !Number.isFinite(data.interestRate) || data.interestRate < 0 ||
+        Number.isNaN(data.dueDate.getTime())) {
+      throw new ValidationError('Os dados do empréstimo são inválidos.');
+    }
+
     const customer = await prisma.customer.findFirst({
       where: { id: data.customerId, tenantId: data.tenantId },
     });
 
     if (!customer) {
-      throw new Error('Cliente não encontrado.');
+      throw new NotFoundError('Cliente não encontrado.');
     }
 
     const totalAmount = data.principal + data.principal * (data.interestRate / 100);
@@ -50,6 +57,10 @@ export class LoanService {
 
   // ALERTAS: Buscar empréstimos que vencem nos próximos 'daysThreshold' dias
   async getUpcomingAlerts(tenantId: string, daysThreshold: number = 7) {
+    if (!Number.isInteger(daysThreshold) || daysThreshold < 0 || daysThreshold > 3650) {
+      throw new ValidationError('O período de alerta deve estar entre 0 e 3650 dias.');
+    }
+
     const today = new Date();
     const limitDate = new Date();
     limitDate.setDate(today.getDate() + daysThreshold);
@@ -75,7 +86,7 @@ export class LoanService {
     });
 
     if (!loan) {
-      throw new Error('Empréstimo não encontrado.');
+      throw new NotFoundError('Empréstimo não encontrado.');
     }
 
     return await prisma.loan.update({

@@ -24,8 +24,8 @@ export class LoanController {
       });
 
       return res.status(201).json(loan);
-    } catch (error: any) {
-      return res.status(400).json({ error: error.message });
+    } catch (error) {
+      throw error;
     }
   }
 
@@ -38,8 +38,8 @@ export class LoanController {
       );
 
       return res.status(200).json(loans);
-    } catch (error: any) {
-      return res.status(400).json({ error: error.message });
+    } catch (error) {
+      throw error;
     }
   }
 
@@ -59,8 +59,8 @@ export class LoanController {
       );
 
       return res.status(200).json(loan);
-    } catch (error: any) {
-      return res.status(400).json({ error: error.message });
+    } catch (error) {
+      throw error;
     }
   }
 
@@ -74,8 +74,8 @@ export class LoanController {
         count: alerts.length,
         alerts,
       });
-    } catch (error: any) {
-      return res.status(400).json({ error: error.message });
+    } catch (error) {
+      throw error;
     }
   }
 }

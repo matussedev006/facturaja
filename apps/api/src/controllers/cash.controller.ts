@@ -12,8 +12,8 @@ export class CashController {
         req.user!.tenantId
       );
       return res.status(200).json({ isOpen: !!active, register: active });
-    } catch (error: any) {
-      return res.status(400).json({ error: error.message });
+    } catch (error) {
+      throw error;
     }
   }
 
@@ -30,8 +30,8 @@ export class CashController {
         Number(openingBalance)
       );
       return res.status(201).json(register);
-    } catch (error: any) {
-      return res.status(400).json({ error: error.message });
+    } catch (error) {
+      throw error;
     }
   }
 
@@ -44,13 +44,14 @@ export class CashController {
 
       const movement = await cashService.addMovement(
         cashRegisterId,
+        req.user!.tenantId,
         type,
         Number(amount),
         reason
       );
       return res.status(201).json(movement);
-    } catch (error: any) {
-      return res.status(400).json({ error: error.message });
+    } catch (error) {
+      throw error;
     }
   }
 
@@ -63,11 +64,12 @@ export class CashController {
 
       const closedRegister = await cashService.closeRegister(
         cashRegisterId,
+        req.user!.tenantId,
         Number(physicalCount)
       );
       return res.status(200).json(closedRegister);
-    } catch (error: any) {
-      return res.status(400).json({ error: error.message });
+    } catch (error) {
+      throw error;
     }
   }
 }

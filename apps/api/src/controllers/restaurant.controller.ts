@@ -18,8 +18,8 @@ export class RestaurantController {
         name,
       );
       return res.status(201).json(table);
-    } catch (error: any) {
-      return res.status(400).json({ error: error.message });
+    } catch (error) {
+      throw error;
     }
   }
 
@@ -27,8 +27,8 @@ export class RestaurantController {
     try {
       const tables = await restaurantService.getTables(req.user!.tenantId);
       return res.status(200).json(tables);
-    } catch (error: any) {
-      return res.status(400).json({ error: error.message });
+    } catch (error) {
+      throw error;
     }
   }
 
@@ -49,8 +49,8 @@ export class RestaurantController {
         status,
       );
       return res.status(200).json(updatedTable);
-    } catch (error: any) {
-      return res.status(400).json({ error: error.message });
+    } catch (error) {
+      throw error;
     }
   }
 
@@ -72,8 +72,8 @@ export class RestaurantController {
         Number(quantity),
       );
       return res.status(201).json(item);
-    } catch (error: any) {
-      return res.status(400).json({ error: error.message });
+    } catch (error) {
+      throw error;
     }
   }
 
@@ -85,8 +85,8 @@ export class RestaurantController {
         tableId as string,
       );
       return res.status(200).json(bill);
-    } catch (error: any) {
-      return res.status(400).json({ error: error.message });
+    } catch (error) {
+      throw error;
     }
   }
 
@@ -112,8 +112,8 @@ export class RestaurantController {
       );
 
       return res.status(201).json(sale);
-    } catch (error: any) {
-      return res.status(400).json({ error: error.message });
+    } catch (error) {
+      throw error;
     }
   }
 }

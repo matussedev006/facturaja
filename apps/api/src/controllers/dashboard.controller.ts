@@ -9,8 +9,8 @@ export class DashboardController {
     try {
       const summary = await dashboardService.getExecutiveSummary(req.user!.tenantId);
       return res.status(200).json(summary);
-    } catch (error: any) {
-      return res.status(400).json({ error: error.message });
+    } catch (error) {
+      throw error;
     }
   }
 }

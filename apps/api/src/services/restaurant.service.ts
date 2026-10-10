@@ -1,15 +1,20 @@
 import { prisma } from '../config/prisma';
 import { TableStatus } from '@prisma/client';
+import { ConflictError, NotFoundError, ValidationError } from '../errors/app-error';
 
 export class RestaurantService {
   // Criar / Registar Mesa
   async createTable(tenantId: string, number: number, name?: string) {
+    if (!Number.isInteger(number) || number <= 0) {
+      throw new ValidationError('O número da mesa deve ser um inteiro positivo.');
+    }
+
     const existingTable = await prisma.restaurantTable.findFirst({
       where: { tenantId, number },
     });
 
     if (existingTable) {
-      throw new Error(`A Mesa ${number} já se encontra registada.`);
+      throw new ConflictError(`A Mesa ${number} já se encontra registada.`);
     }
 
     return await prisma.restaurantTable.create({
@@ -37,7 +42,7 @@ export class RestaurantService {
     });
 
     if (!table) {
-      throw new Error('Mesa não encontrada.');
+      throw new NotFoundError('Mesa não encontrada.');
     }
 
     return await prisma.restaurantTable.update({
@@ -48,20 +53,24 @@ export class RestaurantService {
 
   // Lançar / Adicionar item à comanda da mesa
   async addItemToTable(tenantId: string, tableId: string, productId: string, quantity: number) {
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      throw new ValidationError('A quantidade deve ser maior que zero.');
+    }
+
     const table = await prisma.restaurantTable.findFirst({
       where: { id: tableId, tenantId },
     });
 
     if (!table) {
-      throw new Error('Mesa não encontrada.');
+      throw new NotFoundError('Mesa não encontrada.');
     }
 
     const product = await prisma.product.findFirst({
-      where: { id: productId, tenantId },
+      where: { id: productId, tenantId, isActive: true },
     });
 
     if (!product) {
-      throw new Error('Produto não encontrado.');
+      throw new NotFoundError('Produto não encontrado.');
     }
 
     // Se a mesa estiver FREE, passa automaticamente para OCCUPIED ao lançar pedido
@@ -96,7 +105,7 @@ export class RestaurantService {
     });
 
     if (!table) {
-      throw new Error('Mesa não encontrada.');
+      throw new NotFoundError('Mesa não encontrada.');
     }
 
     const items = await prisma.orderItem.findMany({
@@ -129,7 +138,14 @@ export class RestaurantService {
       });
 
       if (!table) {
-        throw new Error('Mesa não encontrada.');
+        throw new NotFoundError('Mesa não encontrada.');
+      }
+
+      const cashRegister = await tx.cashRegister.findFirst({
+        where: { id: cashRegisterId, tenantId, status: 'OPEN' },
+      });
+      if (!cashRegister) {
+        throw new NotFoundError('Caixa não encontrado ou não está aberto.');
       }
 
       // 2. Buscar itens pendentes/pedidos da mesa
@@ -139,7 +155,7 @@ export class RestaurantService {
       });
 
       if (orderItems.length === 0) {
-        throw new Error('Não existem itens ativos na conta desta mesa.');
+        throw new ValidationError('Não existem itens ativos na conta desta mesa.');
       }
 
       // 3. Calcular total
@@ -171,25 +187,50 @@ export class RestaurantService {
       // 5. Processar abates de stock e ficha técnica
       for (const item of orderItems) {
         const qtySold = Number(item.quantity);
+        if (!Number.isFinite(qtySold) || qtySold <= 0 || item.product.tenantId !== tenantId) {
+          throw new ValidationError('A comanda contém um item inválido.');
+        }
 
         if (item.product.recipes && item.product.recipes.length > 0) {
           for (const recipe of item.product.recipes) {
             const rawMaterialDeduction = Number(recipe.quantity) * qtySold;
-            await tx.product.update({
-              where: { id: recipe.rawMaterialId },
+            const rawMaterial = await tx.product.findFirst({
+              where: { id: recipe.rawMaterialId, tenantId, isActive: true },
+            });
+            if (!rawMaterial) {
+              throw new NotFoundError('Matéria-prima não encontrada.');
+            }
+            const stockUpdate = await tx.product.updateMany({
+              where: {
+                id: recipe.rawMaterialId,
+                tenantId,
+                isActive: true,
+                stockQty: { gte: rawMaterialDeduction },
+              },
               data: { stockQty: { decrement: rawMaterialDeduction } },
             });
+            if (stockUpdate.count !== 1) {
+              throw new ValidationError(`Stock insuficiente da matéria-prima "${rawMaterial.name}".`);
+            }
           }
         } else {
-          await tx.product.update({
-            where: { id: item.productId },
+          const stockUpdate = await tx.product.updateMany({
+            where: {
+              id: item.productId,
+              tenantId,
+              isActive: true,
+              stockQty: { gte: qtySold },
+            },
             data: { stockQty: { decrement: qtySold } },
           });
+          if (stockUpdate.count !== 1) {
+            throw new ValidationError(`Stock insuficiente para "${item.product.name}".`);
+          }
         }
       }
 
       // 6. Eliminar/limpar os itens de pedido da mesa e libertar a mesa
-      await tx.orderItem.deleteMany({ where: { tableId } });
+      await tx.orderItem.deleteMany({ where: { tableId, tenantId } });
       await tx.restaurantTable.update({
         where: { id: tableId },
         data: { status: 'FREE' },

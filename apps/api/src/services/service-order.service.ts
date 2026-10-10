@@ -1,5 +1,6 @@
 import { prisma } from '../config/prisma';
 import { ServiceOrderStatus } from '@prisma/client';
+import { NotFoundError, ValidationError } from '../errors/app-error';
 
 export class ServiceOrderService {
   // Criar nova Ordem de Serviço
@@ -13,12 +14,18 @@ export class ServiceOrderService {
     depositAmount?: number;
     deliveryDate?: Date;
   }) {
+    if (!Number.isFinite(data.totalAmount) || data.totalAmount < 0 ||
+        !Number.isFinite(data.depositAmount ?? 0) || (data.depositAmount ?? 0) < 0 ||
+        (data.deliveryDate && Number.isNaN(data.deliveryDate.getTime()))) {
+      throw new ValidationError('Os valores e a data da ordem de serviço são inválidos.');
+    }
+
     const customer = await prisma.customer.findFirst({
       where: { id: data.customerId, tenantId: data.tenantId },
     });
 
     if (!customer) {
-      throw new Error('Cliente não encontrado.');
+      throw new NotFoundError('Cliente não encontrado.');
     }
 
     return await prisma.serviceOrder.create({
@@ -62,7 +69,7 @@ export class ServiceOrderService {
     });
 
     if (!order) {
-      throw new Error('Ordem de Serviço não encontrada.');
+      throw new NotFoundError('Ordem de Serviço não encontrada.');
     }
 
     return await prisma.serviceOrder.update({

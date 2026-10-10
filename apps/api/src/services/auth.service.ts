@@ -1,22 +1,25 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import { BusinessType } from '@prisma/client';
 import { prisma } from '../config/prisma';
+import { getJwtSecret } from '../config/security';
+import { ConflictError, UnauthorizedError } from '../errors/app-error';
 
 export class AuthService {
   async registerTenant(data: {
     tenantName: string;
     nuit: string;
     phone: string;
-    businessType: any;
+    businessType: BusinessType;
     adminName: string;
     adminEmail: string;
     adminPassword: string;
   }) {
     const existingTenant = await prisma.tenant.findUnique({ where: { nuit: data.nuit } });
-    if (existingTenant) throw new Error('Já existe uma empresa registada com este NUIT.');
+    if (existingTenant) throw new ConflictError('Já existe uma empresa registada com este NUIT.');
 
     const existingUser = await prisma.user.findUnique({ where: { email: data.adminEmail } });
-    if (existingUser) throw new Error('Este e-mail já está em uso.');
+    if (existingUser) throw new ConflictError('Este e-mail já está em uso.');
 
     const hashedPassword = await bcrypt.hash(data.adminPassword, 10);
 
@@ -51,10 +54,10 @@ export class AuthService {
       include: { tenant: true },
     });
 
-    if (!user || !user.isActive) throw new Error('Credenciais inválidas ou conta inativa.');
+    if (!user || !user.isActive) throw new UnauthorizedError('Credenciais inválidas.');
 
     const isPasswordValid = await bcrypt.compare(password, user.password);
-    if (!isPasswordValid) throw new Error('Credenciais inválidas.');
+    if (!isPasswordValid) throw new UnauthorizedError('Credenciais inválidas.');
 
     const payload: { userId: string; tenantId: string; role: string; businessType: string } = {
       userId: user.id,
@@ -63,7 +66,7 @@ export class AuthService {
       businessType: user.tenant.businessType,
     };
 
-    const token = jwt.sign(payload, process.env.JWT_SECRET || 'fallback_secret', {
+    const token = jwt.sign(payload, getJwtSecret(), {
       expiresIn: '8h',
     });
 

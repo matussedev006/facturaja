@@ -17,9 +17,12 @@ import { customerRoutes } from "./modules/customer.routes";
 import { loanRoutes } from "./modules/loan.routes";
 import { pharmacyRoutes } from "./modules/pharmacy.routes";
 import { dashboardRoutes } from './modules/dashboard.routes'; // Import
+import { getJwtSecret } from './config/security';
+import { errorHandler } from './middlewares/error.middleware';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+getJwtSecret();
 
 app.use(cors());
 app.use(express.json());
@@ -40,6 +43,8 @@ app.use("/api/dashboard", dashboardRoutes);
 app.get("/health", (req, res) => {
   res.json({ status: "OK", system: "FacturaJá API Operational" });
 });
+
+app.use(errorHandler);
 
 app.listen(PORT, () => {
   console.log(` Servidor FacturaJá a rodar na porta ${PORT}`);

@@ -20,8 +20,8 @@ export class CustomerController {
       });
 
       return res.status(201).json(customer);
-    } catch (error: any) {
-      return res.status(400).json({ error: error.message });
+    } catch (error) {
+      throw error;
     }
   }
 
@@ -29,8 +29,8 @@ export class CustomerController {
     try {
       const customers = await customerService.getCustomers(req.user!.tenantId);
       return res.status(200).json(customers);
-    } catch (error: any) {
-      return res.status(400).json({ error: error.message });
+    } catch (error) {
+      throw error;
     }
   }
 }

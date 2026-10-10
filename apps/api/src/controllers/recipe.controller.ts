@@ -15,8 +15,8 @@ export class RecipeController {
 
       const result = await recipeService.setRecipe(req.user!.tenantId, productId, ingredients);
       return res.status(201).json({ message: 'Ficha Técnica configurada com sucesso.', result });
-    } catch (error: any) {
-      return res.status(400).json({ error: error.message });
+    } catch (error) {
+      throw error;
     }
   }
 
@@ -25,8 +25,8 @@ export class RecipeController {
       const { productId } = req.params;
       const recipe = await recipeService.getRecipe(req.user!.tenantId, productId as string);
       return res.status(200).json(recipe);
-    } catch (error: any) {
-      return res.status(400).json({ error: error.message });
+    } catch (error) {
+      throw error;
     }
   }
 }

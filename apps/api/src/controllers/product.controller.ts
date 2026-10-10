@@ -12,8 +12,8 @@ export class ProductController {
 
       const category = await productService.createCategory(req.user!.tenantId, name);
       return res.status(201).json(category);
-    } catch (error: any) {
-      return res.status(400).json({ error: error.message });
+    } catch (error) {
+      throw error;
     }
   }
 
@@ -21,8 +21,8 @@ export class ProductController {
     try {
       const categories = await productService.getCategories(req.user!.tenantId);
       return res.status(200).json(categories);
-    } catch (error: any) {
-      return res.status(400).json({ error: error.message });
+    } catch (error) {
+      throw error;
     }
   }
 
@@ -45,8 +45,8 @@ export class ProductController {
       });
 
       return res.status(201).json(product);
-    } catch (error: any) {
-      return res.status(400).json({ error: error.message });
+    } catch (error) {
+      throw error;
     }
   }
 
@@ -54,8 +54,8 @@ export class ProductController {
     try {
       const products = await productService.getProducts(req.user!.tenantId);
       return res.status(200).json(products);
-    } catch (error: any) {
-      return res.status(400).json({ error: error.message });
+    } catch (error) {
+      throw error;
     }
   }
 }
