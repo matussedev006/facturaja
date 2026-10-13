@@ -36,6 +36,8 @@ export class ServiceOrderController {
       const { status } = req.query;
       const orders = await serviceOrderService.getServiceOrders(
         req.user!.tenantId,
+        Number(req.query.page ?? 1),
+        Number(req.query.limit ?? 20),
         status as ServiceOrderStatus
       );
 

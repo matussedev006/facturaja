@@ -1,5 +1,6 @@
-import { prisma } from "../config/prisma";
-import { NotFoundError, ValidationError } from "../errors/app-error";
+import { Prisma, StockMovementType } from '@prisma/client';
+import { prisma } from '../config/prisma';
+import { NotFoundError, ValidationError } from '../errors/app-error';
 
 export class ProductService {
   // Categoria
@@ -16,6 +17,15 @@ export class ProductService {
     });
   }
 
+  async updateCategory(tenantId: string, categoryId: string, name: string) {
+    const updated = await prisma.category.updateMany({
+      where: { id: categoryId, tenantId },
+      data: { name },
+    });
+    if (updated.count !== 1) throw new NotFoundError('Categoria não encontrada.');
+    return prisma.category.findFirst({ where: { id: categoryId, tenantId } });
+  }
+
   // Produto
   async createProduct(
     tenantId: string,
@@ -27,6 +37,7 @@ export class ProductService {
       costPrice?: number;
       stockQty: number;
       minStock?: number;
+      isService?: boolean;
     },
   ) {
     if (!Number.isFinite(data.price) || data.price <= 0 ||
@@ -53,15 +64,117 @@ export class ProductService {
         costPrice: data.costPrice || 0,
         stockQty: data.stockQty,
         minStock: data.minStock ?? 5,
+        isService: data.isService ?? false,
       },
     });
   }
 
-  async getProducts(tenantId: string) {
-    return await prisma.product.findMany({
-      where: { tenantId, isActive: true },
+  async getProducts(tenantId: string, page: number, limit: number, search?: string) {
+    const where = {
+      tenantId,
+      isActive: true,
+      ...(search
+        ? {
+            OR: [
+              { name: { contains: search, mode: 'insensitive' as const } },
+              { barcode: { contains: search, mode: 'insensitive' as const } },
+            ],
+          }
+        : {}),
+    };
+    const [data, total] = await Promise.all([
+      prisma.product.findMany({
+        where,
+        include: { category: true },
+        orderBy: { name: 'asc' },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      prisma.product.count({ where }),
+    ]);
+    return {
+      data,
+      meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+    };
+  }
+
+  async updateProduct(
+    tenantId: string,
+    productId: string,
+    data: {
+      name?: string;
+      barcode?: string | null;
+      price?: number;
+      costPrice?: number | null;
+      minStock?: number | null;
+      categoryId?: string;
+      isActive?: boolean;
+      isService?: boolean;
+    }
+  ) {
+    if (data.categoryId) {
+      const category = await prisma.category.findFirst({
+        where: { id: data.categoryId, tenantId },
+        select: { id: true },
+      });
+      if (!category) throw new NotFoundError('Categoria não encontrada.');
+    }
+    const updateData: Prisma.ProductUpdateManyMutationInput = {
+      ...data,
+      ...(data.price !== undefined ? { price: new Prisma.Decimal(data.price) } : {}),
+      ...(data.costPrice !== undefined
+        ? { costPrice: data.costPrice === null ? null : new Prisma.Decimal(data.costPrice) }
+        : {}),
+      ...(data.minStock !== undefined
+        ? { minStock: data.minStock === null ? null : new Prisma.Decimal(data.minStock) }
+        : {}),
+    };
+    const updated = await prisma.product.updateMany({
+      where: { id: productId, tenantId },
+      data: updateData,
+    });
+    if (updated.count !== 1) throw new NotFoundError('Produto não encontrado.');
+    return prisma.product.findFirst({
+      where: { id: productId, tenantId },
       include: { category: true },
-      orderBy: { name: "asc" },
+    });
+  }
+
+  async recordStockMovement(
+    tenantId: string,
+    userId: string,
+    productId: string,
+    type: StockMovementType,
+    quantity: number,
+    reason: string
+  ) {
+    const amount = new Prisma.Decimal(quantity);
+    return prisma.$transaction(async (tx) => {
+      const product = await tx.product.findFirst({
+        where: { id: productId, tenantId },
+        select: { id: true },
+      });
+      if (!product) throw new NotFoundError('Produto não encontrado.');
+
+      const decreasesStock = type === StockMovementType.ADJUSTMENT && amount.isNegative();
+      const adjustment = decreasesStock ? amount.negated() : amount;
+      const updated = await tx.product.updateMany({
+        where: {
+          id: productId,
+          tenantId,
+          ...(decreasesStock ? { stockQty: { gte: adjustment } } : {}),
+        },
+        data: decreasesStock
+          ? { stockQty: { decrement: adjustment } }
+          : { stockQty: { increment: amount } },
+      });
+      if (updated.count !== 1) {
+        throw new ValidationError('O ajuste não pode deixar o stock abaixo de zero.');
+      }
+
+      return tx.stockMovement.create({
+        data: { tenantId, productId, userId, type, quantity: amount, reason },
+      });
     });
   }
 }

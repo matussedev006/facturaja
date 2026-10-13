@@ -105,9 +105,10 @@ export class RestaurantController {
 
       const sale = await restaurantService.checkoutTable(
         req.user!.tenantId,
-        req.user!.userId,
         tableId as string,
         cashRegisterId,
+        req.user!.userId,
+        req.user!.role,
         paymentMethod,
       );
 

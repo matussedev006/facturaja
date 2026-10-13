@@ -45,6 +45,8 @@ export class CashController {
       const movement = await cashService.addMovement(
         cashRegisterId,
         req.user!.tenantId,
+        req.user!.userId,
+        req.user!.role,
         type,
         Number(amount),
         reason
@@ -65,6 +67,8 @@ export class CashController {
       const closedRegister = await cashService.closeRegister(
         cashRegisterId,
         req.user!.tenantId,
+        req.user!.userId,
+        req.user!.role,
         Number(physicalCount)
       );
       return res.status(200).json(closedRegister);

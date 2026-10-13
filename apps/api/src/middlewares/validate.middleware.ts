@@ -22,3 +22,14 @@ export const validateQuery = (schema: ZodType) => {
     }
   };
 };
+
+export const validateParams = (schema: ZodType) => {
+  return (req: Request, _res: Response, next: NextFunction) => {
+    try {
+      schema.parse(req.params);
+      next();
+    } catch (error) {
+      next(error);
+    }
+  };
+};

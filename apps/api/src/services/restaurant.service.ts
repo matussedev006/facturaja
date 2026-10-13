@@ -1,6 +1,6 @@
 import { prisma } from '../config/prisma';
-import { TableStatus } from '@prisma/client';
-import { ConflictError, NotFoundError, ValidationError } from '../errors/app-error';
+import { Prisma, Role, TableStatus } from '@prisma/client';
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../errors/app-error';
 
 export class RestaurantService {
   // Criar / Registar Mesa
@@ -81,15 +81,15 @@ export class RestaurantService {
       });
     }
 
-    // Criar o item de pedido associado à mesa
+    const itemQuantity = new Prisma.Decimal(quantity);
     return await prisma.orderItem.create({
       data: {
         tenantId,
         tableId,
         productId,
-        quantity,
+        quantity: itemQuantity,
         unitPrice: product.price,
-        totalPrice: Number(product.price) * quantity,
+        totalPrice: product.price.mul(itemQuantity),
         status: 'PENDING',
       },
       include: {
@@ -109,12 +109,15 @@ export class RestaurantService {
     }
 
     const items = await prisma.orderItem.findMany({
-      where: { tableId, tenantId, status: { not: 'CANCELLED' } },
+      where: { tableId, tenantId, status: { notIn: ['CANCELLED', 'PAID'] } },
       include: { product: true },
       orderBy: { createdAt: 'asc' },
     });
 
-    const total = items.reduce((acc, item) => acc + Number(item.totalPrice), 0);
+    const total = items.reduce(
+      (acc, item) => acc.add(item.totalPrice),
+      new Prisma.Decimal(0)
+    );
 
     return {
       table,
@@ -126,9 +129,10 @@ export class RestaurantService {
   // Fechar conta da mesa e emitir venda no caixa
   async checkoutTable(
     tenantId: string,
-    userId: string,
     tableId: string,
     cashRegisterId: string,
+    userId: string,
+    role: Role,
     paymentMethod: 'CASH' | 'MPESA' | 'EMOLA' | 'POS_CARD' | 'BANK_TRANSFER' | 'CREDIT_ACCOUNT'
   ) {
     return await prisma.$transaction(async (tx) => {
@@ -142,26 +146,54 @@ export class RestaurantService {
       }
 
       const cashRegister = await tx.cashRegister.findFirst({
-        where: { id: cashRegisterId, tenantId, status: 'OPEN' },
+        where: {
+          id: cashRegisterId,
+          tenantId,
+          ...(role === Role.CASHIER ? { userId } : {}),
+          status: 'OPEN',
+        },
       });
       if (!cashRegister) {
+        const existingRegister = await tx.cashRegister.findFirst({
+          where: { id: cashRegisterId, tenantId },
+        });
+        if (existingRegister && role === Role.CASHIER && existingRegister.userId !== userId) {
+          throw new ForbiddenError('Não tem permissão para operar este caixa.');
+        }
         throw new NotFoundError('Caixa não encontrado ou não está aberto.');
       }
 
       // 2. Buscar itens pendentes/pedidos da mesa
-      const orderItems = await tx.orderItem.findMany({
+      const tableItems = await tx.orderItem.findMany({
         where: { tableId, tenantId, status: { not: 'CANCELLED' } },
         include: { product: { include: { recipes: true } } },
       });
+      const orderItems = tableItems.filter((item) => item.status !== 'PAID');
 
       if (orderItems.length === 0) {
+        if (tableItems.some((item) => item.status === 'PAID')) {
+          throw new ConflictError('A conta desta mesa já foi fechada.');
+        }
         throw new ValidationError('Não existem itens ativos na conta desta mesa.');
+      }
+
+      const claimedItems = await tx.orderItem.updateMany({
+        where: {
+          id: { in: orderItems.map((item) => item.id) },
+          tenantId,
+          tableId,
+          status: { notIn: ['PAID', 'CANCELLED'] },
+        },
+        data: { status: 'PAID' },
+      });
+      if (claimedItems.count !== orderItems.length) {
+        throw new ConflictError('A conta desta mesa já foi fechada.');
       }
 
       // 3. Calcular total
       const totalAmount = orderItems.reduce(
-        (acc, item) => acc + Number(item.totalPrice),
-        0
+        (acc, item) => acc.add(item.totalPrice),
+        new Prisma.Decimal(0)
       );
 
       // 4. Criar a venda formal no caixa
@@ -186,14 +218,18 @@ export class RestaurantService {
 
       // 5. Processar abates de stock e ficha técnica
       for (const item of orderItems) {
-        const qtySold = Number(item.quantity);
-        if (!Number.isFinite(qtySold) || qtySold <= 0 || item.product.tenantId !== tenantId) {
+        const qtySold = item.quantity;
+        if (qtySold.lte(0) || item.product.tenantId !== tenantId) {
           throw new ValidationError('A comanda contém um item inválido.');
+        }
+
+        if (item.product.isService) {
+          continue;
         }
 
         if (item.product.recipes && item.product.recipes.length > 0) {
           for (const recipe of item.product.recipes) {
-            const rawMaterialDeduction = Number(recipe.quantity) * qtySold;
+            const rawMaterialDeduction = recipe.quantity.mul(qtySold);
             const rawMaterial = await tx.product.findFirst({
               where: { id: recipe.rawMaterialId, tenantId, isActive: true },
             });
@@ -229,8 +265,21 @@ export class RestaurantService {
         }
       }
 
-      // 6. Eliminar/limpar os itens de pedido da mesa e libertar a mesa
-      await tx.orderItem.deleteMany({ where: { tableId, tenantId } });
+      const linkedItems = await tx.orderItem.updateMany({
+        where: {
+          id: { in: orderItems.map((item) => item.id) },
+          tenantId,
+          tableId,
+          status: 'PAID',
+          saleId: null,
+        },
+        data: { saleId: sale.id },
+      });
+      if (linkedItems.count !== orderItems.length) {
+        throw new ConflictError('A conta desta mesa já foi fechada.');
+      }
+
+      // 6. Libertar a mesa sem apagar o histórico dos itens pagos
       await tx.restaurantTable.update({
         where: { id: tableId },
         data: { status: 'FREE' },

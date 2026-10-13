@@ -13,4 +13,14 @@ export class DashboardController {
       throw error;
     }
   }
+
+  async getSalesTrend(req: AuthenticatedRequest, res: Response) {
+    try {
+      const days = Number(req.query.days ?? 14);
+      const trend = await dashboardService.getSalesTrend(req.user!.tenantId, days);
+      return res.status(200).json(trend);
+    } catch (error) {
+      throw error;
+    }
+  }
 }

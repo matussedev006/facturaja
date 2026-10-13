@@ -34,6 +34,8 @@ export class LoanController {
       const { status } = req.query;
       const loans = await loanService.getLoans(
         req.user!.tenantId,
+        Number(req.query.page ?? 1),
+        Number(req.query.limit ?? 20),
         status as LoanStatus
       );
 

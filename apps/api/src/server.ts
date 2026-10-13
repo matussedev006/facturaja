@@ -6,6 +6,7 @@ dotenv.config({ path: path.resolve(__dirname, "../.env") });
 
 import express from "express";
 import cors from "cors";
+import helmet from "helmet";
 import { authRoutes } from "./modules/auth.routes";
 import { cashRoutes } from "./modules/cash.routes";
 import { productRoutes } from "./modules/product.routes";
@@ -17,18 +18,25 @@ import { customerRoutes } from "./modules/customer.routes";
 import { loanRoutes } from "./modules/loan.routes";
 import { pharmacyRoutes } from "./modules/pharmacy.routes";
 import { dashboardRoutes } from './modules/dashboard.routes'; // Import
+import { userRoutes } from './modules/user.routes';
 import { getJwtSecret } from './config/security';
 import { errorHandler } from './middlewares/error.middleware';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const corsOrigins = process.env.CORS_ORIGIN
+  ?.split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean) ?? [];
 getJwtSecret();
 
-app.use(cors());
+app.use(cors({ origin: corsOrigins }));
+app.use(helmet());
 app.use(express.json());
 
 // Rotas do Core Transversal
 app.use("/api/auth", authRoutes);
+app.use("/api/users", userRoutes);
 app.use("/api/cash", cashRoutes);
 app.use("/api/catalog", productRoutes);
 app.use("/api/sales", saleRoutes);

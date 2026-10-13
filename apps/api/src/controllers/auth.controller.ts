@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { AuthenticatedRequest } from '../middlewares/auth.middleware';
 import { AuthService } from '../services/auth.service';
 
 const authService = new AuthService();
@@ -21,5 +22,21 @@ export class AuthController {
     } catch (error) {
       throw error;
     }
+  }
+
+  async me(req: AuthenticatedRequest, res: Response) {
+    const result = await authService.getMe(req.user!.userId, req.user!.tenantId);
+    return res.status(200).json(result);
+  }
+
+  async changePassword(req: AuthenticatedRequest, res: Response) {
+    const { currentPassword, newPassword } = req.body;
+    const result = await authService.changePassword(
+      req.user!.userId,
+      req.user!.tenantId,
+      currentPassword,
+      newPassword
+    );
+    return res.status(200).json(result);
   }
 }

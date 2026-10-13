@@ -1,4 +1,5 @@
 import { prisma } from '../config/prisma';
+import { Prisma } from '@prisma/client';
 import { NotFoundError, ValidationError } from '../errors/app-error';
 
 export class PharmacyService {
@@ -15,32 +16,36 @@ export class PharmacyService {
       throw new ValidationError('A quantidade e a validade do lote são inválidas.');
     }
 
-    const product = await prisma.product.findFirst({
-      where: { id: data.productId, tenantId: data.tenantId },
-    });
-
-    if (!product) {
-      throw new NotFoundError('Produto não encontrado.');
-    }
-
+    const quantity = new Prisma.Decimal(data.quantity);
     return await prisma.$transaction(async (tx) => {
+      const product = await tx.product.findFirst({
+        where: { id: data.productId, tenantId: data.tenantId },
+      });
+
+      if (!product) {
+        throw new NotFoundError('Produto não encontrado.');
+      }
+
       // 1. Criar o lote
       const batch = await tx.pharmacyBatch.create({
         data: {
           tenantId: data.tenantId,
           productId: data.productId,
           batchNumber: data.batchNumber,
-          quantity: data.quantity,
+          quantity,
           expiryDate: data.expiryDate,
         },
         include: { product: true },
       });
 
       // 2. Incrementar o stock geral do produto
-      await tx.product.update({
-        where: { id: data.productId },
-        data: { stockQty: { increment: data.quantity } },
+      const stockUpdate = await tx.product.updateMany({
+        where: { id: data.productId, tenantId: data.tenantId },
+        data: { stockQty: { increment: quantity } },
       });
+      if (stockUpdate.count !== 1) {
+        throw new NotFoundError('Produto não encontrado.');
+      }
 
       return batch;
     });

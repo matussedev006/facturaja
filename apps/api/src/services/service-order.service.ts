@@ -1,5 +1,5 @@
 import { prisma } from '../config/prisma';
-import { ServiceOrderStatus } from '@prisma/client';
+import { Prisma, ServiceOrderStatus } from '@prisma/client';
 import { NotFoundError, ValidationError } from '../errors/app-error';
 
 export class ServiceOrderService {
@@ -28,6 +28,8 @@ export class ServiceOrderService {
       throw new NotFoundError('Cliente não encontrado.');
     }
 
+    const totalAmount = new Prisma.Decimal(data.totalAmount);
+    const depositAmount = new Prisma.Decimal(data.depositAmount ?? 0);
     return await prisma.serviceOrder.create({
       data: {
         tenantId: data.tenantId,
@@ -35,8 +37,8 @@ export class ServiceOrderService {
         customerId: data.customerId,
         title: data.title,
         description: data.description,
-        totalAmount: data.totalAmount,
-        depositAmount: data.depositAmount || 0,
+        totalAmount,
+        depositAmount,
         deliveryDate: data.deliveryDate,
         status: ServiceOrderStatus.PENDING,
       },
@@ -48,18 +50,28 @@ export class ServiceOrderService {
   }
 
   // Listar todas as Ordens de Serviço do Tenant
-  async getServiceOrders(tenantId: string, status?: ServiceOrderStatus) {
-    return await prisma.serviceOrder.findMany({
-      where: {
+  async getServiceOrders(tenantId: string, page: number, limit: number, status?: ServiceOrderStatus) {
+    const where = {
         tenantId,
         ...(status ? { status } : {}),
-      },
-      include: {
-        customer: true,
-        user: { select: { id: true, name: true } },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
+      };
+    const [data, total] = await Promise.all([
+      prisma.serviceOrder.findMany({
+        where,
+        include: {
+          customer: true,
+          user: { select: { id: true, name: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      prisma.serviceOrder.count({ where }),
+    ]);
+    return {
+      data,
+      meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+    };
   }
 
   // Atualizar Estado da Ordem de Serviço

@@ -7,7 +7,7 @@ const saleService = new SaleService();
 export class SaleController {
   async createSale(req: AuthenticatedRequest, res: Response) {
     try {
-      const { cashRegisterId, items, paymentMethod } = req.body;
+      const { cashRegisterId, items, paymentMethod, customerId, discount } = req.body;
 
       if (!cashRegisterId || !items || !paymentMethod) {
         return res.status(400).json({
@@ -20,7 +20,11 @@ export class SaleController {
         req.user!.tenantId,
         cashRegisterId,
         items,
-        paymentMethod
+        paymentMethod,
+        customerId,
+        discount,
+        req.user!.role,
+        req.user!.businessType
       );
 
       return res.status(201).json(sale);
@@ -34,6 +38,8 @@ export class SaleController {
       const { startDate, endDate, userId, paymentMethod, cashRegisterId } = req.query;
 
       const sales = await saleService.getSalesHistory(req.user!.tenantId, {
+        page: Number(req.query.page ?? 1),
+        limit: Number(req.query.limit ?? 20),
         startDate: startDate as string,
         endDate: endDate as string,
         userId: userId as string,

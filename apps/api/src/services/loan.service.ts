@@ -1,5 +1,5 @@
 import { prisma } from '../config/prisma';
-import { LoanStatus } from '@prisma/client';
+import { LoanStatus, Prisma } from '@prisma/client';
 import { NotFoundError, ValidationError } from '../errors/app-error';
 
 export class LoanService {
@@ -26,14 +26,18 @@ export class LoanService {
       throw new NotFoundError('Cliente não encontrado.');
     }
 
-    const totalAmount = data.principal + data.principal * (data.interestRate / 100);
+    const principal = new Prisma.Decimal(data.principal);
+    const interestRate = new Prisma.Decimal(data.interestRate);
+    const totalAmount = principal
+      .add(principal.mul(interestRate).div(100))
+      .toDecimalPlaces(2);
 
     return await prisma.loan.create({
       data: {
         tenantId: data.tenantId,
         customerId: data.customerId,
-        principal: data.principal,
-        interestRate: data.interestRate,
+        principal,
+        interestRate,
         totalAmount,
         collateral: data.collateral,
         dueDate: data.dueDate,
@@ -44,15 +48,25 @@ export class LoanService {
   }
 
   // Listar Empréstimos do Tenant
-  async getLoans(tenantId: string, status?: LoanStatus) {
-    return await prisma.loan.findMany({
-      where: {
+  async getLoans(tenantId: string, page: number, limit: number, status?: LoanStatus) {
+    const where = {
         tenantId,
         ...(status ? { status } : {}),
-      },
-      include: { customer: true },
-      orderBy: { dueDate: 'asc' },
-    });
+      };
+    const [data, total] = await Promise.all([
+      prisma.loan.findMany({
+        where,
+        include: { customer: true },
+        orderBy: { dueDate: 'asc' },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      prisma.loan.count({ where }),
+    ]);
+    return {
+      data,
+      meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+    };
   }
 
   // ALERTAS: Buscar empréstimos que vencem nos próximos 'daysThreshold' dias
