@@ -30,6 +30,7 @@ export class UserService {
           email: data.email,
           password,
           role: data.role,
+          emailVerified: true,
         },
         select: { id: true, name: true, email: true, role: true, isActive: true, createdAt: true },
       });

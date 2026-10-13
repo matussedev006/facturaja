@@ -24,6 +24,16 @@ export class AuthController {
     }
   }
 
+  async verify(req: Request, res: Response) {
+    try {
+      const { email, code } = req.body;
+      const result = await authService.verifyAccount(email, code);
+      return res.status(200).json(result);
+    } catch (error) {
+      throw error;
+    }
+  }
+
   async me(req: AuthenticatedRequest, res: Response) {
     const result = await authService.getMe(req.user!.userId, req.user!.tenantId);
     return res.status(200).json(result);

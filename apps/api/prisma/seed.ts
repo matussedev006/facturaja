@@ -585,6 +585,7 @@ async function seedCompany(company: DemoCompany, companyIndex: number) {
     password: passwordHash,
     role: user.role,
     isActive: true,
+    emailVerified: true,
     createdAt: new Date(now.getTime() - 90 * 86400000),
     updatedAt: now,
   }));

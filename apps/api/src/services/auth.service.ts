@@ -4,6 +4,9 @@ import { BusinessType } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { getJwtSecret } from '../config/security';
 import { ConflictError, NotFoundError, UnauthorizedError, ValidationError } from '../errors/app-error';
+import { MailService } from './mail.service';
+
+const mailService = new MailService();
 
 export class AuthService {
   async registerTenant(data: {
@@ -22,9 +25,11 @@ export class AuthService {
     if (existingUser) throw new ConflictError('Este e-mail já está em uso.');
 
     const hashedPassword = await bcrypt.hash(data.adminPassword, 10);
+    const verificationCode = Math.floor(100000 + Math.random() * 900000).toString();
+    const codeExpiresAt = new Date(Date.now() + 15 * 60 * 1000);
 
     try {
-      return await prisma.$transaction(async (tx) => {
+      const result = await prisma.$transaction(async (tx) => {
         const tenant = await tx.tenant.create({
           data: {
             name: data.tenantName,
@@ -42,17 +47,67 @@ export class AuthService {
             email: data.adminEmail,
             password: hashedPassword,
             role: 'ADMIN',
+            emailVerified: false,
+            verificationCode,
+            codeExpiresAt,
           },
         });
 
         return { tenant, user };
       });
+
+      await mailService.sendVerificationCode(data.adminEmail, verificationCode, data.adminName);
+
+      return {
+        tenant: result.tenant,
+        user: {
+          id: result.user.id,
+          name: result.user.name,
+          email: result.user.email,
+          role: result.user.role,
+          emailVerified: false,
+        },
+        message: 'Empresa registada com sucesso. Enviámos um código de confirmação de 6 dígitos para o seu e-mail.',
+      };
     } catch (error) {
       if (error && typeof error === 'object' && 'code' in error && error.code === 'P2002') {
         throw new ConflictError('O NUIT da empresa ou o e-mail já está em uso.');
       }
       throw error;
     }
+  }
+
+  async verifyAccount(email: string, code: string) {
+    const user = await prisma.user.findUnique({
+      where: { email },
+    });
+
+    if (!user) {
+      throw new ValidationError('Código de confirmação inválido ou expirado.');
+    }
+
+    if (user.emailVerified) {
+      return { message: 'A sua conta já se encontra confirmada. Pode iniciar sessão.' };
+    }
+
+    if (!user.verificationCode || user.verificationCode !== code) {
+      throw new ValidationError('Código de confirmação inválido.');
+    }
+
+    if (!user.codeExpiresAt || user.codeExpiresAt < new Date()) {
+      throw new ValidationError('O código de confirmação expirou. Solicite um novo código.');
+    }
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        emailVerified: true,
+        verificationCode: null,
+        codeExpiresAt: null,
+      },
+    });
+
+    return { message: 'Conta confirmada com sucesso. Já pode iniciar sessão.' };
   }
 
   async login(email: string, password: string) {
@@ -65,6 +120,10 @@ export class AuthService {
 
     const isPasswordValid = await bcrypt.compare(password, user.password);
     if (!isPasswordValid) throw new UnauthorizedError('Credenciais inválidas.');
+
+    if (!user.emailVerified) {
+      throw new UnauthorizedError('A sua conta ainda não foi confirmada. Introduza o código de 6 dígitos enviado para o seu e-mail.');
+    }
 
     const payload: { userId: string; tenantId: string; role: string; businessType: string } = {
       userId: user.id,

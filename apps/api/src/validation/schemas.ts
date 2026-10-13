@@ -41,6 +41,11 @@ export const loginSchema = z.object({
   password: z.string().min(1),
 });
 
+export const verifyAccountSchema = z.object({
+  email: z.string().trim().email(),
+  code: z.string().regex(/^\d{6}$/, 'O código de confirmação deve conter exactamente 6 dígitos.'),
+});
+
 export const openCashSchema = z.object({
   openingBalance: nonNegativeAmount,
 });
