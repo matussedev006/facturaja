@@ -69,7 +69,14 @@ JSON malformado devolve `400` com `{ "error": "JSON de entrada inválido." }`. O
 }
 ```
 
-- **Erros:** `400` validação; `401` credenciais inválidas/conta inactiva; `429` limite de pedidos.
+- **Erros:** `400` validação ou conta não verificada; `401` credenciais inválidas/conta inactiva; `429` limite de pedidos.
+
+### `POST /api/auth/verify`
+
+- **Autenticação / papéis / negócio:** pública.
+- **Corpo:** `email` (email, obrigatório), `code` (string de exactamente 6 dígitos, obrigatório).
+- **Sucesso:** `200` — `{ "message": "Conta confirmada com sucesso. Já pode iniciar sessão." }`.
+- **Erros:** `400` código inválido ou expirado; `429` limite de pedidos.
 
 ### `GET /api/auth/me`
 
