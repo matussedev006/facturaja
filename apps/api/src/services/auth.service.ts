@@ -1,9 +1,10 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import { randomInt } from 'crypto';
 import { BusinessType } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { getJwtSecret } from '../config/security';
-import { ConflictError, NotFoundError, UnauthorizedError, ValidationError } from '../errors/app-error';
+import { ConflictError, NotFoundError, ServiceUnavailableError, UnauthorizedError, ValidationError } from '../errors/app-error';
 import { MailService } from './mail.service';
 
 const mailService = new MailService();
@@ -25,7 +26,7 @@ export class AuthService {
     if (existingUser) throw new ConflictError('Este e-mail já está em uso.');
 
     const hashedPassword = await bcrypt.hash(data.adminPassword, 10);
-    const verificationCode = Math.floor(100000 + Math.random() * 900000).toString();
+    const verificationCode = randomInt(100000, 1000000).toString();
     const codeExpiresAt = new Date(Date.now() + 15 * 60 * 1000);
 
     try {
@@ -80,6 +81,7 @@ export class AuthService {
   async verifyAccount(email: string, code: string) {
     const user = await prisma.user.findUnique({
       where: { email },
+      include: { tenant: true },
     });
 
     if (!user) {
@@ -98,16 +100,65 @@ export class AuthService {
       throw new ValidationError('O código de confirmação expirou. Solicite um novo código.');
     }
 
-    await prisma.user.update({
+    const verifiedUser = await prisma.user.update({
       where: { id: user.id },
       data: {
         emailVerified: true,
         verificationCode: null,
         codeExpiresAt: null,
       },
+      include: { tenant: true },
     });
 
-    return { message: 'Conta confirmada com sucesso. Já pode iniciar sessão.' };
+    const payload: { userId: string; tenantId: string; role: string; businessType: string } = {
+      userId: verifiedUser.id,
+      tenantId: verifiedUser.tenantId,
+      role: verifiedUser.role,
+      businessType: verifiedUser.tenant.businessType,
+    };
+    const token = jwt.sign(payload, getJwtSecret(), { expiresIn: '8h' });
+
+    return {
+      message: 'Conta confirmada com sucesso.',
+      token,
+      user: {
+        id: verifiedUser.id,
+        name: verifiedUser.name,
+        email: verifiedUser.email,
+        role: verifiedUser.role,
+      },
+      tenant: {
+        id: verifiedUser.tenant.id,
+        name: verifiedUser.tenant.name,
+        nuit: verifiedUser.tenant.nuit,
+        businessType: verifiedUser.tenant.businessType,
+      },
+    };
+  }
+
+  async resendVerification(email: string) {
+    const user = await prisma.user.findUnique({
+      where: { email },
+    });
+
+    if (!user || user.emailVerified) {
+      return { message: 'Se existir uma conta pendente para este e-mail, enviámos um novo código.' };
+    }
+
+    const verificationCode = randomInt(100000, 1000000).toString();
+    const codeExpiresAt = new Date(Date.now() + 15 * 60 * 1000);
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { verificationCode, codeExpiresAt },
+    });
+
+    const sent = await mailService.sendVerificationCode(user.email, verificationCode, user.name);
+    if (!sent) {
+      throw new ServiceUnavailableError('Não foi possível enviar o código de confirmação neste momento. Tente novamente.');
+    }
+
+    return { message: 'Enviámos um novo código de confirmação para o seu e-mail.' };
   }
 
   async login(email: string, password: string) {

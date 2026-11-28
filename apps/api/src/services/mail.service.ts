@@ -12,12 +12,12 @@ export class MailService {
     this.fromEmail = process.env.EMAIL_FROM || 'FacturaJá <onboarding@resend.dev>';
   }
 
-  async sendVerificationCode(to: string, code: string, name: string): Promise<void> {
+  async sendVerificationCode(to: string, code: string, name: string): Promise<boolean> {
     if (!this.resend) {
       console.warn(
         `[MailService] RESEND_API_KEY não definida. Código de verificação para ${to}: ${code}`
       );
-      return;
+      return false;
     }
 
     try {
@@ -44,9 +44,12 @@ export class MailService {
 
       if (error) {
         console.error('[MailService] Erro ao enviar e-mail via Resend:', error);
+        return false;
       }
+      return true;
     } catch (err) {
       console.error('[MailService] Falha na comunicação com o Resend:', err);
+      return false;
     }
   }
 }

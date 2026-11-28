@@ -5,7 +5,7 @@ import { Card } from '@/components/ui/Card'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { AppLayout, HomeRedirect } from '@/components/AppLayout'
-import { LoginPage, RegisterPage } from '@/pages/AuthPages'
+import { LoginPage, RegisterPage, VerifyEmailPage } from '@/pages/AuthPages'
 import { CashPage } from '@/pages/CashPage'
 import { useSessionStore } from '@/stores/session'
 import type { BusinessType, Role } from '@/lib/format'
@@ -221,6 +221,7 @@ export default function App() {
         <Route element={<LandingPage />} path="/" />
         <Route element={<LoginPage />} path="/entrar" />
         <Route element={<RegisterPage />} path="/registar" />
+        <Route element={<VerifyEmailPage />} path="/verificar" />
         <Route element={<ForbiddenPage />} path="/403" />
         <Route element={<RequireAuth />} path="/app">
           <Route element={<AppLayout />}>

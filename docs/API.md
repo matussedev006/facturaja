@@ -75,8 +75,26 @@ JSON malformado devolve `400` com `{ "error": "JSON de entrada inválido." }`. O
 
 - **Autenticação / papéis / negócio:** pública.
 - **Corpo:** `email` (email, obrigatório), `code` (string de exactamente 6 dígitos, obrigatório).
-- **Sucesso:** `200` — `{ "message": "Conta confirmada com sucesso. Já pode iniciar sessão." }`.
+- **Sucesso:** `200`. Na primeira confirmação, devolve sessão pronta para guardar no cliente:
+
+```json
+{
+  "message": "Conta confirmada com sucesso.",
+  "token": "<jwt>",
+  "user": { "id": "uuid", "name": "Admin", "email": "admin@exemplo.co.mz", "role": "ADMIN" },
+  "tenant": { "id": "uuid", "name": "Loja Exemplo", "nuit": "123456789", "businessType": "RETAIL" }
+}
+```
+
+- Se a conta já estiver confirmada, devolve `200` apenas `{ "message": "A sua conta já se encontra confirmada. Pode iniciar sessão." }`.
 - **Erros:** `400` código inválido ou expirado; `429` limite de pedidos.
+
+### `POST /api/auth/resend-verification`
+
+- **Autenticação / papéis / negócio:** pública.
+- **Corpo:** `email` (email, obrigatório).
+- **Sucesso:** `200` — novo código válido por 15 minutos.
+- **Erros:** `400` e-mail inválido; `429` limite de pedidos; `503` falha temporária ao enviar o e-mail.
 
 ### `GET /api/auth/me`
 

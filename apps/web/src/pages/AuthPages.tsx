@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Check, LoaderCircle } from 'lucide-react'
 import { ApiError, api } from '@/lib/api'
@@ -20,6 +20,13 @@ interface LoginResponse {
 interface ApiFieldError {
   error: string
   fields: Record<string, string>
+}
+
+interface VerificationResponse {
+  message: string
+  token?: string
+  user?: SessionUser
+  tenant?: SessionTenant
 }
 
 const businessOptions: Array<{
@@ -97,6 +104,13 @@ export function LoginPage() {
       const parsed = messageFromError(requestError)
       setError(parsed.error)
       setFieldErrors(parsed.fields)
+      if (
+        requestError instanceof ApiError &&
+        (requestError.status === 401 || requestError.status === 400) &&
+        parsed.error.toLowerCase().includes('confirmada')
+      ) {
+        navigate('/verificar', { replace: true, state: { email: loginEmail } })
+      }
     } finally {
       setSubmitting(false)
     }
@@ -168,10 +182,138 @@ export function LoginPage() {
   )
 }
 
-export function RegisterPage() {
+export function VerifyEmailPage() {
   const navigate = useNavigate()
+  const location = useLocation()
   const queryClient = useQueryClient()
   const setSession = useSessionStore((state) => state.setSession)
+  const showToast = useToastStore((state) => state.show)
+  const locationEmail =
+    typeof (location.state as { email?: unknown } | null)?.email === 'string'
+      ? (location.state as { email: string }).email
+      : ''
+  const [email, setEmail] = useState(locationEmail)
+  const [code, setCode] = useState('')
+  const [error, setError] = useState('')
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  const [submitting, setSubmitting] = useState(false)
+  const [resending, setResending] = useState(false)
+
+  async function handleVerify(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setError('')
+    setFieldErrors({})
+    if (!/^\d{6}$/.test(code)) {
+      setFieldErrors({ code: 'Introduza exactamente 6 dígitos.' })
+      return
+    }
+
+    setSubmitting(true)
+    try {
+      const result = await api<VerificationResponse>('/api/auth/verify', {
+        method: 'POST',
+        authenticated: false,
+        body: { email, code },
+      })
+      if (result.token && result.user && result.tenant) {
+        queryClient.clear()
+        setSession({ token: result.token, user: result.user, tenant: result.tenant })
+        showToast({
+          title: 'E-mail confirmado',
+          description: 'A sua conta foi confirmada com sucesso.',
+          variant: 'success',
+        })
+        navigate('/app', { replace: true })
+      } else {
+        showToast({
+          title: 'E-mail confirmado',
+          description: result.message,
+          variant: 'success',
+        })
+        navigate('/entrar', { replace: true })
+      }
+    } catch (requestError) {
+      const parsed = messageFromError(requestError)
+      setError(parsed.error)
+      setFieldErrors(parsed.fields)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function handleResend() {
+    setError('')
+    setFieldErrors({})
+    if (!email) {
+      setFieldErrors({ email: 'Introduza o seu e-mail.' })
+      return
+    }
+
+    setResending(true)
+    try {
+      const result = await api<{ message: string }>('/api/auth/resend-verification', {
+        method: 'POST',
+        authenticated: false,
+        body: { email },
+      })
+      showToast({
+        title: 'Novo código solicitado',
+        description: result.message,
+        variant: 'success',
+      })
+    } catch (requestError) {
+      const parsed = messageFromError(requestError)
+      setError(parsed.error)
+    } finally {
+      setResending(false)
+    }
+  }
+
+  return (
+    <AuthFrame title="Confirmar o seu e-mail" subtitle="Introduza o código de 6 dígitos enviado para o seu e-mail.">
+      <form className="mt-6 grid gap-4" onSubmit={handleVerify}>
+        {error && <p aria-live="polite" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-danger">{error}</p>}
+        <Input
+          autoComplete="email"
+          error={fieldErrors.email}
+          label="E-mail"
+          name="email"
+          onChange={(event) => setEmail(event.target.value)}
+          required
+          type="email"
+          value={email}
+        />
+        <Input
+          autoComplete="one-time-code"
+          error={fieldErrors.code}
+          hint="O código expira 15 minutos após o envio."
+          inputMode="numeric"
+          label="Código de confirmação"
+          maxLength={6}
+          name="code"
+          onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+          pattern="[0-9]{6}"
+          placeholder="000000"
+          required
+          value={code}
+        />
+        <Button className="mt-1" disabled={submitting} fullWidth type="submit">
+          {submitting && <LoaderCircle aria-hidden="true" className="animate-spin" size={17} />}
+          Confirmar conta
+        </Button>
+        <Button disabled={resending || submitting} onClick={() => void handleResend()} type="button" variant="secondary" fullWidth>
+          {resending ? 'A enviar novo código…' : 'Reenviar código'}
+        </Button>
+        <p className="text-center text-sm text-ink-600">
+          Já confirmou? <Link className="font-semibold text-brand-800 hover:underline" to="/entrar">Entrar</Link>
+        </p>
+      </form>
+    </AuthFrame>
+  )
+}
+
+export function RegisterPage() {
+  const navigate = useNavigate()
   const showToast = useToastStore((state) => state.show)
   const [tenantName, setTenantName] = useState('')
   const [nuit, setNuit] = useState('')
@@ -195,19 +337,12 @@ export function RegisterPage() {
         authenticated: false,
         body: { tenantName, nuit, phone, businessType, adminName, adminEmail, adminPassword },
       })
-      const session = await api<LoginResponse>('/api/auth/login', {
-        method: 'POST',
-        authenticated: false,
-        body: { email: adminEmail, password: adminPassword },
-      })
-      queryClient.clear()
-      setSession(session)
       showToast({
-        title: 'Conta criada com sucesso',
-        description: 'A sua conta começa vazia. Comece por configurar o catálogo e a equipa.',
+        title: 'Conta criada. Confirme o e-mail.',
+        description: 'Introduza o código de 6 dígitos enviado para o seu e-mail.',
         variant: 'success',
       })
-      navigate('/app', { replace: true })
+      navigate('/verificar', { replace: true, state: { email: adminEmail } })
     } catch (requestError) {
       const parsed = messageFromError(requestError)
       setError(parsed.error)

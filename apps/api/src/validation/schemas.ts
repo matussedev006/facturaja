@@ -46,6 +46,10 @@ export const verifyAccountSchema = z.object({
   code: z.string().regex(/^\d{6}$/, 'O código de confirmação deve conter exactamente 6 dígitos.'),
 });
 
+export const resendVerificationSchema = z.object({
+  email: z.string().trim().email(),
+});
+
 export const openCashSchema = z.object({
   openingBalance: nonNegativeAmount,
 });
