@@ -1,7 +1,45 @@
 import nodemailer, { type Transporter } from 'nodemailer';
 import { Resend } from 'resend';
 
-type MailProvider = 'smtp' | 'resend';
+type MailProvider = 'smtp' | 'resend' | 'brevo';
+
+interface BrevoSender {
+  name?: string;
+  email: string;
+}
+
+function parseBrevoSender(value: string): BrevoSender | null {
+  const formattedSender = /^(.*?)\s*<([^<>]+)>$/.exec(value.trim());
+  const name = formattedSender?.[1].trim().replace(/^["']|["']$/g, '');
+  const email = (formattedSender?.[2] ?? value).trim();
+
+  if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email)) {
+    return null;
+  }
+
+  return name ? { name, email } : { email };
+}
+
+function brevoErrorDetails(responseBody: string, apiKey: string): string {
+  let details = 'resposta sem detalhes';
+
+  try {
+    const body: unknown = JSON.parse(responseBody);
+    if (typeof body === 'object' && body !== null) {
+      const error = body as { code?: unknown; message?: unknown };
+      const values = [error.code, error.message].filter(
+        (value): value is string => typeof value === 'string',
+      );
+      if (values.length > 0) {
+        details = values.join(': ');
+      }
+    }
+  } catch {
+    details = 'resposta não reconhecida';
+  }
+
+  return details.split(apiKey).join('[redigida]').replace(/[\r\n]/g, ' ').slice(0, 500);
+}
 
 function escapeHtml(value: string): string {
   const escapedCharacters: Record<string, string> = {
@@ -77,6 +115,8 @@ function verificationEmail(name: string, code: string): { html: string; text: st
 export class MailService {
   private readonly resend: Resend | null;
   private readonly smtpTransport: Transporter | null;
+  private readonly brevoApiKey: string | null;
+  private readonly brevoSender: BrevoSender | null;
   private readonly provider: MailProvider | null;
   private readonly fromEmail: string;
   private readonly configurationError: string | null;
@@ -85,25 +125,29 @@ export class MailService {
     const smtpUser = process.env.SMTP_USER?.trim();
     const smtpPass = process.env.SMTP_PASS;
     const resendApiKey = process.env.RESEND_API_KEY;
+    const brevoApiKey = process.env.BREVO_API_KEY?.trim() || null;
     const requestedProvider = process.env.MAIL_PROVIDER?.trim().toLowerCase();
     const hasSmtpCredentials = Boolean(smtpUser && smtpPass);
+    const configuredFrom = process.env.MAIL_FROM?.trim() || process.env.EMAIL_FROM?.trim() || '';
 
     this.resend = resendApiKey ? new Resend(resendApiKey) : null;
+    this.brevoApiKey = brevoApiKey;
 
-    if (requestedProvider && requestedProvider !== 'smtp' && requestedProvider !== 'resend') {
+    let providerConfigurationError: string | null = null;
+    if (
+      requestedProvider &&
+      requestedProvider !== 'smtp' &&
+      requestedProvider !== 'resend' &&
+      requestedProvider !== 'brevo'
+    ) {
       this.provider = null;
-      this.configurationError = 'MAIL_PROVIDER deve ser "smtp" ou "resend".';
+      providerConfigurationError = 'MAIL_PROVIDER deve ser "smtp", "resend" ou "brevo".';
     } else {
       this.provider =
-        (requestedProvider === 'smtp' || requestedProvider === 'resend' ? requestedProvider : null) ??
-        (hasSmtpCredentials ? 'smtp' : this.resend ? 'resend' : 'smtp');
-
-      if (this.provider === 'smtp' && !hasSmtpCredentials) {
-        this.configurationError =
-          'SMTP_USER e SMTP_PASS são obrigatórios para enviar e-mails via SMTP.';
-      } else {
-        this.configurationError = null;
-      }
+        (requestedProvider === 'smtp' || requestedProvider === 'resend' || requestedProvider === 'brevo'
+          ? requestedProvider
+          : null) ??
+        (hasSmtpCredentials ? 'smtp' : brevoApiKey ? 'brevo' : this.resend ? 'resend' : 'smtp');
     }
 
     const smtpHost = process.env.SMTP_HOST?.trim() || 'smtp.gmail.com';
@@ -113,9 +157,9 @@ export class MailService {
     const smtpSecure = smtpSecureValue === 'true';
 
     let smtpConfigurationError: string | null = null;
-    if (!Number.isInteger(smtpPort) || smtpPort < 1 || smtpPort > 65535) {
+    if (this.provider === 'smtp' && (!Number.isInteger(smtpPort) || smtpPort < 1 || smtpPort > 65535)) {
       smtpConfigurationError = 'SMTP_PORT deve ser um número inteiro entre 1 e 65535.';
-    } else if (smtpSecureValue !== 'true' && smtpSecureValue !== 'false') {
+    } else if (this.provider === 'smtp' && smtpSecureValue !== 'true' && smtpSecureValue !== 'false') {
       smtpConfigurationError = 'SMTP_SECURE deve ser "true" ou "false".';
     }
 
@@ -129,16 +173,28 @@ export class MailService {
           })
         : null;
 
-    if (this.provider === 'smtp' && smtpConfigurationError) {
-      this.configurationError = smtpConfigurationError;
-    }
-
     this.fromEmail =
-      process.env.MAIL_FROM ||
-      process.env.EMAIL_FROM ||
+      configuredFrom ||
       (this.provider === 'smtp' && smtpUser
         ? `FacturaJá <${smtpUser}>`
-        : 'FacturaJá <onboarding@resend.dev>');
+        : this.provider === 'resend'
+          ? 'FacturaJá <onboarding@resend.dev>'
+          : '');
+    this.brevoSender = this.provider === 'brevo' ? parseBrevoSender(this.fromEmail) : null;
+
+    if (providerConfigurationError) {
+      this.configurationError = providerConfigurationError;
+    } else if (this.provider === 'smtp' && !hasSmtpCredentials) {
+      this.configurationError = 'SMTP_USER e SMTP_PASS são obrigatórios para enviar e-mails via SMTP.';
+    } else if (this.provider === 'resend' && !this.resend) {
+      this.configurationError = 'RESEND_API_KEY não está definida para o envio via Resend.';
+    } else if (this.provider === 'brevo' && !this.brevoApiKey) {
+      this.configurationError = 'BREVO_API_KEY não está definida para o envio via Brevo.';
+    } else if (this.provider === 'brevo' && !this.brevoSender) {
+      this.configurationError = 'MAIL_FROM deve conter um endereço de e-mail válido para o Brevo.';
+    } else {
+      this.configurationError = smtpConfigurationError;
+    }
   }
 
   async sendVerificationCode(to: string, code: string, name: string): Promise<boolean> {
@@ -173,6 +229,46 @@ export class MailService {
       } catch (error) {
         console.error(
           `[MailService] Falha no envio via SMTP. Verifique o servidor, a porta e as credenciais SMTP. Detalhes: ${safeErrorDetails(error)}`
+        );
+        return false;
+      }
+    }
+
+    if (this.provider === 'brevo') {
+      if (!this.brevoApiKey || !this.brevoSender) {
+        console.error('[MailService] Configuração do Brevo indisponível.');
+        return false;
+      }
+
+      try {
+        const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+          method: 'POST',
+          headers: {
+            accept: 'application/json',
+            'api-key': this.brevoApiKey,
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({
+            sender: this.brevoSender,
+            to: [{ email: to }],
+            subject,
+            htmlContent: email.html,
+            textContent: email.text,
+          }),
+        });
+
+        if (!response.ok) {
+          const responseBody = await response.text();
+          console.error(
+            `[MailService] O Brevo recusou o envio (HTTP ${response.status}). Detalhes: ${brevoErrorDetails(responseBody, this.brevoApiKey)}`,
+          );
+          return false;
+        }
+
+        return true;
+      } catch (error) {
+        console.error(
+          `[MailService] Falha na comunicação com o Brevo. Detalhes: ${safeErrorDetails(error)}`,
         );
         return false;
       }

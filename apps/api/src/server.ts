@@ -26,6 +26,7 @@ import { getJwtSecret } from './config/security';
 import { errorHandler } from './middlewares/error.middleware';
 
 const app = express();
+app.set('trust proxy', 1);
 const PORT = process.env.PORT || 3000;
 const corsOrigins = process.env.CORS_ORIGIN
   ?.split(',')
