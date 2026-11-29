@@ -8,6 +8,7 @@ import { demoAccounts, demoPassword } from '@/lib/demo-accounts'
 import { useSessionStore, type SessionTenant, type SessionUser } from '@/stores/session'
 import { useToastStore } from '@/stores/toast'
 import { Button } from '@/components/ui/Button'
+import { BrandMark } from '@/components/BrandMark'
 import { Card } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Input'
 
@@ -67,7 +68,10 @@ function AuthFrame({
           <ArrowLeft aria-hidden="true" size={16} /> Voltar ao início
         </Link>
         <Card className="mt-6 p-6 sm:p-8">
-          <Link className="text-lg font-bold tracking-tight text-ink-900" to="/">FacturaJá</Link>
+          <Link className="inline-flex items-center gap-2.5 text-lg font-bold tracking-tight text-ink-900" to="/">
+            <BrandMark className="size-10 rounded-lg object-cover" />
+            FacturaJá
+          </Link>
           <h1 className="mt-7 text-2xl font-bold tracking-tight text-ink-900">{title}</h1>
           <p className="mt-2 text-sm leading-6 text-ink-600">{subtitle}</p>
           {children}

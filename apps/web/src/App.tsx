@@ -5,6 +5,7 @@ import { Card } from '@/components/ui/Card'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { AppLayout, HomeRedirect } from '@/components/AppLayout'
+import { BrandMark } from '@/components/BrandMark'
 import { LoginPage, RegisterPage, VerifyEmailPage } from '@/pages/AuthPages'
 import { CashPage } from '@/pages/CashPage'
 import { useSessionStore } from '@/stores/session'
@@ -64,11 +65,11 @@ export function RequireBusiness({ types, children }: RequireBusinessProps) {
   return children ?? <Outlet />
 }
 
-function Brand({ light = false }: { light?: boolean }) {
+function Brand() {
   return (
     <Link className="inline-flex items-center gap-2.5 font-bold tracking-tight text-ink-900" to="/">
-      <span aria-hidden="true" className="grid size-9 place-items-center rounded-lg bg-brand-700 text-sm text-white">FJ</span>
-      <span className={light ? 'text-white' : ''}>FacturaJá</span>
+      <BrandMark className="size-9 rounded-lg object-cover" />
+      <span>FacturaJá</span>
     </Link>
   )
 }
@@ -114,7 +115,7 @@ function LandingPage() {
     <div className="min-h-screen bg-white">
       <header className="border-b border-ink-200 bg-white">
         <nav aria-label="Navegação principal" className="mx-auto flex min-h-16 max-w-7xl items-center justify-between gap-4 px-5 sm:px-8">
-          <Link className="text-xl font-bold tracking-tight text-ink-900" to="/">FacturaJá</Link>
+          <Brand />
           <div className="hidden items-center gap-7 md:flex">
             <a className="text-sm font-medium text-ink-600 hover:text-ink-900" href="#modulos">Módulos</a>
             <a className="text-sm font-medium text-ink-600 hover:text-ink-900" href="#funcionalidades">Funcionalidades</a>
@@ -186,7 +187,7 @@ function LandingPage() {
         </section>
       </main>
       <footer className="mx-auto flex max-w-7xl flex-col gap-2 px-5 py-7 text-sm text-ink-500 sm:flex-row sm:items-center sm:justify-between sm:px-8">
-        <span className="font-semibold text-ink-700">FacturaJá</span>
+        <Brand />
         <span>Gestão comercial para empresas moçambicanas.</span>
       </footer>
     </div>

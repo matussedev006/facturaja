@@ -21,6 +21,7 @@ import {
 import type { LucideIcon } from 'lucide-react'
 import { Navigate, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/Button'
+import { BrandMark } from '@/components/BrandMark'
 import { ApiError, api } from '@/lib/api'
 import { businessTypeLabels, roleLabels, type BusinessType, type Role } from '@/lib/format'
 import { useSessionStore, type SessionTenant, type SessionUser } from '@/stores/session'
@@ -105,7 +106,7 @@ export function AppLayout() {
     <div className="min-h-screen bg-ink-50 lg:flex">
       <aside className={`${mobileNavOpen ? 'block' : 'hidden'} border-b border-ink-200 bg-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-60 lg:shrink-0 lg:flex-col lg:border-b-0 lg:border-r`}>
         <div className="flex h-16 items-center gap-3 border-b border-ink-100 px-5">
-          <span className="grid size-9 place-items-center rounded-lg bg-brand-700 text-sm font-bold text-white">FJ</span>
+          <BrandMark className="size-9 rounded-lg object-cover" />
           <span className="text-lg font-bold tracking-tight text-ink-900">FacturaJá</span>
         </div>
         <nav aria-label="Navegação da aplicação" className="grid gap-1 p-3 lg:flex-1 lg:overflow-y-auto">
@@ -134,6 +135,7 @@ export function AppLayout() {
             <Button aria-expanded={mobileNavOpen} aria-label={mobileNavOpen ? 'Fechar navegação' : 'Abrir navegação'} className="h-9 min-h-9 w-9 shrink-0 p-0 lg:hidden" onClick={() => setMobileNavOpen((open) => !open)} variant="secondary">
               <Menu aria-hidden="true" size={16} />
             </Button>
+            <BrandMark className="size-9 shrink-0 rounded-lg object-cover lg:hidden" />
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-ink-900">{user?.role === 'SUPERADMIN' ? 'FacturaJá · Plataforma' : tenant?.name ?? 'FacturaJá'}</p>
               <p className="truncate text-xs text-ink-500">{user?.name}{user && ` · ${roleLabels[user.role]}`}</p>

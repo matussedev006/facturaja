@@ -4,6 +4,7 @@ import { Minus, Plus, Printer, Search, Trash2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
+import { BrandMark } from '@/components/BrandMark'
 import { Card } from '@/components/ui/Card'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Input } from '@/components/ui/Input'
@@ -459,6 +460,7 @@ export function PosPage() {
         {receipt && (
           <article className="receipt-print-area mx-auto max-w-sm text-sm text-ink-900" id="receipt-print-area">
             <header className="text-center">
+              <BrandMark className="mx-auto mb-2 size-10 rounded-lg object-cover" />
               <h3 className="text-lg font-bold">{receipt.tenantName}</h3>
               <p className="mt-1">NUIT: {receipt.nuit}</p>
               <p className="mt-3 font-semibold">Recibo interno</p>
