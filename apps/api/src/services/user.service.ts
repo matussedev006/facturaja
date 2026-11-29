@@ -1,5 +1,5 @@
 import bcrypt from 'bcryptjs';
-import { Role } from '@prisma/client';
+import { BusinessType, Role } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../errors/app-error';
 
@@ -10,16 +10,17 @@ export class UserService {
   async createUser(
     tenantId: string,
     actorRole: Role,
+    businessType: BusinessType,
     data: { name: string; email: string; password: string; role: Role }
   ) {
-    if (actorRole !== Role.ADMIN && actorRole !== Role.MANAGER) {
-      throw new ForbiddenError('Não tem permissão para criar utilizadores.');
-    }
-    if (actorRole === Role.MANAGER && data.role !== Role.CASHIER && data.role !== Role.ATTENDANT) {
-      throw new ForbiddenError('Um gerente só pode criar caixas ou atendentes.');
+    if (actorRole !== Role.ADMIN) {
+      throw new ForbiddenError('Apenas o administrador pode registar funcionários.');
     }
     if (data.role === Role.ADMIN) {
       throw new ForbiddenError('Não é permitido criar outro administrador por esta operação.');
+    }
+    if (data.role === Role.ATTENDANT && businessType !== BusinessType.RESTAURANT) {
+      throw new ValidationError('O cargo de atendente só está disponível para empresas de restauração.');
     }
     const password = await bcrypt.hash(data.password, 10);
     try {
@@ -48,6 +49,14 @@ export class UserService {
     });
   }
 
+  async getOperators(tenantId: string) {
+    return prisma.user.findMany({
+      where: { tenantId },
+      select: { id: true, name: true, email: true, role: true },
+      orderBy: { name: 'asc' },
+    });
+  }
+
   async updateUser(
     tenantId: string,
     actorId: string,
@@ -55,11 +64,20 @@ export class UserService {
     userId: string,
     data: { name?: string; role?: Role; isActive?: boolean }
   ) {
-    if (actorRole !== Role.ADMIN && actorRole !== Role.MANAGER) {
-      throw new ForbiddenError('Não tem permissão para alterar utilizadores.');
+    if (actorRole !== Role.ADMIN) {
+      throw new ForbiddenError('Apenas o administrador pode gerir funcionários.');
     }
-    if (actorId === userId && data.isActive === false) {
-      throw new ValidationError('Não pode desactivar a sua própria conta.');
+    if (actorId === userId && (data.isActive === false || (data.role !== undefined && data.role !== Role.ADMIN))) {
+      throw new ValidationError('Não pode desactivar a sua conta nem alterar o seu próprio cargo.');
+    }
+    if (data.role === Role.ATTENDANT && actorRole === Role.ADMIN) {
+      const tenant = await prisma.tenant.findUnique({
+        where: { id: tenantId },
+        select: { businessType: true },
+      });
+      if (tenant?.businessType !== BusinessType.RESTAURANT) {
+        throw new ValidationError('O cargo de atendente só está disponível para empresas de restauração.');
+      }
     }
 
     return prisma.$transaction(async (tx) => {
@@ -69,15 +87,6 @@ export class UserService {
         select: { id: true, role: true, isActive: true },
       });
       if (!target) throw new NotFoundError('Utilizador não encontrado.');
-
-      if (actorRole === Role.MANAGER) {
-        const targetIsManageable = target.role === Role.CASHIER || target.role === Role.ATTENDANT;
-        const requestedRoleIsManageable =
-          data.role === undefined || data.role === Role.CASHIER || data.role === Role.ATTENDANT;
-        if (!targetIsManageable || !requestedRoleIsManageable) {
-          throw new ForbiddenError('Um gerente só pode gerir caixas e atendentes.');
-        }
-      }
 
       const removingAdmin =
         target.role === Role.ADMIN && target.isActive &&
@@ -92,10 +101,11 @@ export class UserService {
       }
 
       try {
-        await tx.user.updateMany({
+        const updated = await tx.user.updateMany({
           where: { id: userId, tenantId },
           data,
         });
+        if (updated.count !== 1) throw new NotFoundError('Utilizador não encontrado.');
       } catch (error) {
         if (isUniqueViolation(error)) throw new ConflictError('Este e-mail já está em uso.');
         throw error;

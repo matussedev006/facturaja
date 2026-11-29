@@ -15,7 +15,7 @@ import { PageHeader } from '@/components/ui/PageHeader'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/Table'
 import { api, ApiError } from '@/lib/api'
-import { formatMoney, formatQty, type BusinessType } from '@/lib/format'
+import { formatMoney, formatQty, productUnitShortLabels, type BusinessType, type ProductUnit } from '@/lib/format'
 import { useSessionStore } from '@/stores/session'
 
 interface DashboardSummary {
@@ -30,6 +30,7 @@ interface DashboardSummary {
       name: string
       currentStock: string
       minStock: string | null
+      unit: ProductUnit
     }>
   }
   serviceOrders: { activeCount: number }
@@ -184,8 +185,8 @@ export function DashboardPage() {
               {summary.stock.criticalItems.map((product) => (
                 <TableRow key={product.id}>
                   <TableCell className="font-medium text-ink-900">{product.name}</TableCell>
-                  <TableCell className="text-right">{formatQty(product.currentStock)}</TableCell>
-                  <TableCell className="text-right">{formatQty(product.minStock)}</TableCell>
+                  <TableCell className="text-right">{formatQty(product.currentStock)} {productUnitShortLabels[product.unit]}</TableCell>
+                  <TableCell className="text-right">{formatQty(product.minStock)} {productUnitShortLabels[product.unit]}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

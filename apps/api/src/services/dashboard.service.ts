@@ -1,5 +1,5 @@
 import { prisma } from '../config/prisma';
-import { BusinessType, Prisma, ServiceOrderStatus, LoanStatus } from '@prisma/client';
+import { BusinessType, Prisma, ProductUnit, ServiceOrderStatus, LoanStatus } from '@prisma/client';
 
 export class DashboardService {
   async getExecutiveSummary(tenantId: string) {
@@ -29,12 +29,14 @@ export class DashboardService {
         name: string;
         currentStock: Prisma.Decimal;
         minStock: Prisma.Decimal | null;
+        unit: ProductUnit;
       }>>`
         SELECT
           "id",
           "name",
           "stock_qty" AS "currentStock",
-          "min_stock" AS "minStock"
+          "min_stock" AS "minStock",
+          "unit"
         FROM "products"
         WHERE "tenant_id" = ${tenantId}
           AND "is_service" = false
@@ -84,6 +86,7 @@ export class DashboardService {
           name: p.name,
           currentStock: p.currentStock,
           minStock: p.minStock,
+          unit: p.unit,
         })),
       },
       serviceOrders: {

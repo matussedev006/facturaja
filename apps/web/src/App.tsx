@@ -18,6 +18,10 @@ import { ServiceOrdersPage } from '@/pages/ServiceOrdersPage'
 import { PharmacyPage } from '@/pages/PharmacyPage'
 import { LoansPage } from '@/pages/LoansPage'
 import { RecipesPage } from '@/pages/RecipesPage'
+import { TeamPage } from '@/pages/TeamPage'
+import { ProfilePage } from '@/pages/ProfilePage'
+import { PlatformAdminPage } from '@/pages/PlatformAdminPage'
+import { HelpPage } from '@/pages/HelpPage'
 
 const DashboardPage = lazy(() =>
   import('@/pages/DashboardPage').then((module) => ({ default: module.DashboardPage })),
@@ -232,6 +236,10 @@ export default function App() {
             <Route element={<RequireRole roles={['ADMIN', 'MANAGER']}><CatalogPage /></RequireRole>} path="catalog" />
             <Route element={<RequireRole roles={['ADMIN', 'MANAGER', 'CASHIER']}><CustomersPage /></RequireRole>} path="customers" />
             <Route element={<RequireRole roles={['ADMIN', 'MANAGER']}><SalesPage /></RequireRole>} path="sales" />
+            <Route element={<RequireRole roles={['ADMIN']}><TeamPage /></RequireRole>} path="team" />
+            <Route element={<ProfilePage />} path="profile" />
+            <Route element={<HelpPage />} path="ajuda" />
+            <Route element={<RequireRole roles={['SUPERADMIN']}><PlatformAdminPage /></RequireRole>} path="platform" />
             <Route element={<RequireBusiness types={['RETAIL']}><RequireRole roles={['ADMIN', 'MANAGER']}><RecipesPage /></RequireRole></RequireBusiness>} path="recipes" />
             <Route element={<RequireBusiness types={['RESTAURANT']}><RequireRole roles={['ADMIN', 'MANAGER', 'CASHIER', 'ATTENDANT']}><RestaurantPage /></RequireRole></RequireBusiness>} path="restaurant" />
             <Route element={<RequireBusiness types={['SERVICES']}><RequireRole roles={['ADMIN', 'MANAGER', 'CASHIER']}><ServiceOrdersPage /></RequireRole></RequireBusiness>} path="service-orders" />

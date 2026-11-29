@@ -8,6 +8,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { Input } from '@/components/ui/Input'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Select } from '@/components/ui/Select'
+import { Skeleton } from '@/components/ui/Skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/Table'
 import { ApiError, api } from '@/lib/api'
 import { formatDateTime, formatMoney, paymentMethodLabels, type PaymentMethod } from '@/lib/format'
@@ -19,10 +20,13 @@ interface CashMovement {
   amount: string
   reason: string | null
   createdAt: string
+  user: { id: string; name: string; email: string } | null
 }
 
 interface CashRegister {
   id: string
+  user: { id: string; name: string; email: string }
+  closedBy: { id: string; name: string; email: string } | null
   openingBalance: string
   closingBalance?: string | null
   systemBalance?: string | null
@@ -43,6 +47,17 @@ interface CloseResponse extends CashRegister {
   customerPaymentTotals: Record<PaymentMethod, string>
 }
 
+interface Operator {
+  id: string
+  name: string
+  email: string
+}
+
+interface PageResult<T> {
+  data: T[]
+  meta: { page: number; limit: number; total: number; totalPages: number }
+}
+
 function errorMessage(error: unknown): string {
   return error instanceof ApiError ? error.message : 'Não foi possível concluir a operação. Tente novamente.'
 }
@@ -60,6 +75,111 @@ function centsToAmount(cents: bigint): string {
   const negative = cents < 0n
   const absolute = negative ? -cents : cents
   return `${negative ? '-' : ''}${absolute / 100n}.${String(absolute % 100n).padStart(2, '0')}`
+}
+
+function CashHistoryPanel() {
+  const tenantId = useSessionStore((state) => state.tenant?.id)
+  const role = useSessionStore((state) => state.user?.role)
+  const [userId, setUserId] = useState('')
+  const [page, setPage] = useState(1)
+  const operatorsQuery = useQuery({
+    queryKey: ['users', tenantId, 'cash-filter'],
+    queryFn: () => api<Operator[]>('/api/users/operators'),
+    enabled: role === 'ADMIN',
+  })
+  const query = new URLSearchParams({ page: String(page), limit: '20' })
+  if (userId) query.set('userId', userId)
+  const historyQuery = useQuery({
+    queryKey: ['cash', tenantId, 'history', page, userId],
+    queryFn: () => api<PageResult<CashRegister>>(`/api/cash/history?${query.toString()}`),
+    enabled: role === 'ADMIN',
+  })
+
+  if (role !== 'ADMIN') return null
+
+  const registers = historyQuery.data?.data ?? []
+  const meta = historyQuery.data?.meta
+
+  return (
+    <Card className="p-0 shadow-none">
+      <div className="flex flex-wrap items-end justify-between gap-4 px-5 py-4">
+        <div>
+          <h2 className="font-semibold text-ink-900">Histórico de caixas</h2>
+          <p className="mt-1 text-sm text-ink-500">Consulte quem abriu, fechou e movimentou cada caixa.</p>
+        </div>
+        <div className="w-full sm:max-w-xs">
+          <Select label="Funcionário" name="cashUserId" onChange={(event) => { setUserId(event.target.value); setPage(1) }} value={userId}>
+            <option value="">Todos</option>
+            {(operatorsQuery.data ?? []).map((operator) => <option key={operator.id} value={operator.id}>{operator.name}</option>)}
+          </Select>
+        </div>
+      </div>
+      {operatorsQuery.error && (
+        <div className="flex items-center justify-between gap-3 border-t border-ink-100 px-5 py-3 text-sm text-danger">
+          <span>Não foi possível carregar os funcionários para o filtro.</span>
+          <Button onClick={() => void operatorsQuery.refetch()} variant="secondary">Tentar novamente</Button>
+        </div>
+      )}
+      {historyQuery.isPending ? (
+        <div className="p-5"><Skeleton lines={4} /></div>
+      ) : historyQuery.error ? (
+        <div className="grid justify-items-center gap-3 p-6 text-center">
+          <p aria-live="polite" className="text-sm text-danger">{errorMessage(historyQuery.error)}</p>
+          <Button onClick={() => void historyQuery.refetch()} variant="secondary">Tentar novamente</Button>
+        </div>
+      ) : registers.length > 0 ? (
+        <>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Aberto por</TableHead><TableHead>Abertura</TableHead>
+                <TableHead>Fechado por</TableHead><TableHead>Fecho</TableHead>
+                <TableHead>Estado</TableHead><TableHead>Movimentos</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {registers.map((register) => (
+                <TableRow key={register.id}>
+                  <TableCell><span className="font-medium text-ink-900">{register.user.name}</span><span className="block text-xs text-ink-500">{register.user.email}</span></TableCell>
+                  <TableCell>{formatDateTime(register.openedAt)}</TableCell>
+                  <TableCell>{register.closedBy ? <><span className="font-medium text-ink-900">{register.closedBy.name}</span><span className="block text-xs text-ink-500">{register.closedBy.email}</span></> : '—'}</TableCell>
+                  <TableCell>{register.closedAt ? formatDateTime(register.closedAt) : '—'}</TableCell>
+                  <TableCell><Badge variant={register.status === 'OPEN' ? 'success' : 'neutral'}>{register.status === 'OPEN' ? 'Aberto' : 'Fechado'}</Badge></TableCell>
+                  <TableCell>
+                    <details>
+                      <summary className="cursor-pointer text-sm font-medium text-brand-800">{register.movements.length} movimentos</summary>
+                      {register.movements.length > 0 ? (
+                        <ul className="mt-2 grid min-w-56 gap-2 text-xs text-ink-600">
+                          {register.movements.map((movement) => (
+                            <li className="border-t border-ink-100 pt-2" key={movement.id}>
+                              <span className="font-medium text-ink-800">{movement.user?.name ?? 'Operador não registado'}</span>
+                              <span className="block">{movement.type === 'SUPPLY' ? 'Suprimento' : movement.type === 'BLEED' ? 'Sangria' : 'Venda'} · {formatDateTime(movement.createdAt)}</span>
+                              <span className="block">{formatMoney(movement.amount)}{movement.reason ? ` · ${movement.reason}` : ''}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : <p className="mt-2 text-xs text-ink-500">Sem movimentos manuais registados.</p>}
+                    </details>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          {meta && (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-ink-200 px-4 py-3">
+              <span className="text-sm text-ink-500">{meta.total} caixas · Página {meta.page} de {Math.max(1, meta.totalPages)}</span>
+              <div className="flex gap-2">
+                <Button disabled={page <= 1} onClick={() => setPage((current) => current - 1)} variant="secondary">Anterior</Button>
+                <Button disabled={page >= meta.totalPages} onClick={() => setPage((current) => current + 1)} variant="secondary">Seguinte</Button>
+              </div>
+            </div>
+          )}
+        </>
+      ) : (
+        <EmptyState description="Os caixas abertos e fechados serão apresentados aqui." title="Sem caixas registados" />
+      )}
+    </Card>
+  )
 }
 
 export function CashPage() {
@@ -168,6 +288,7 @@ export function CashPage() {
     return (
       <div className="grid gap-6">
         <PageHeader description="Resultado do fecho cego do turno." title="Caixa fechado" />
+        <CashHistoryPanel />
         <div className="grid gap-4 sm:grid-cols-3">
           <Card className="p-5">
             <p className="text-sm text-ink-500">Saldo do sistema</p>
@@ -214,6 +335,7 @@ export function CashPage() {
   return (
     <div className="grid gap-6">
       <PageHeader description="Acompanhe o turno, registe movimentos e faça o fecho cego." title="Caixa" />
+      <CashHistoryPanel />
       {error && <div aria-live="polite" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-danger">{error}</div>}
       {!register ? (
         <Card className="mx-auto w-full max-w-xl p-6 sm:p-8">
@@ -264,12 +386,13 @@ export function CashPage() {
             <div className="px-5 py-4"><h2 className="font-semibold text-ink-900">Movimentos deste turno</h2><p className="mt-1 text-sm text-ink-500">{movementHistory.length} movimentos registados</p></div>
             {movementHistory.length > 0 ? (
               <Table>
-                <TableHeader><TableRow><TableHead>Data</TableHead><TableHead>Movimento</TableHead><TableHead>Motivo</TableHead><TableHead className="text-right">Valor</TableHead></TableRow></TableHeader>
+                <TableHeader><TableRow><TableHead>Data</TableHead><TableHead>Movimento</TableHead><TableHead>Operador</TableHead><TableHead>Motivo</TableHead><TableHead className="text-right">Valor</TableHead></TableRow></TableHeader>
                 <TableBody>
                   {movementHistory.map((movement) => (
                     <TableRow key={movement.id}>
                       <TableCell>{formatDateTime(movement.createdAt)}</TableCell>
                       <TableCell>{movement.type === 'SUPPLY' ? 'Suprimento' : movement.type === 'BLEED' ? 'Sangria' : 'Venda'}</TableCell>
+                      <TableCell>{movement.user?.name ?? 'Operador não registado'}</TableCell>
                       <TableCell>{movement.reason || '—'}</TableCell>
                       <TableCell className="text-right">{formatMoney(movement.amount)}</TableCell>
                     </TableRow>

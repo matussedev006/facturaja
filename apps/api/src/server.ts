@@ -19,6 +19,9 @@ import { loanRoutes } from "./modules/loan.routes";
 import { pharmacyRoutes } from "./modules/pharmacy.routes";
 import { dashboardRoutes } from './modules/dashboard.routes'; // Import
 import { userRoutes } from './modules/user.routes';
+import { tenantRoutes } from './modules/tenant.routes';
+import { adminRoutes } from './modules/admin.routes';
+import { feedbackRoutes } from './modules/feedback.routes';
 import { getJwtSecret } from './config/security';
 import { errorHandler } from './middlewares/error.middleware';
 
@@ -37,6 +40,9 @@ app.use(express.json());
 // Rotas do Core Transversal
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
+app.use("/api/tenant", tenantRoutes);
+app.use("/api/admin", adminRoutes);
+app.use("/api/feedback", feedbackRoutes);
 app.use("/api/cash", cashRoutes);
 app.use("/api/catalog", productRoutes);
 app.use("/api/sales", saleRoutes);

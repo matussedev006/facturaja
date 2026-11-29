@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { AuthController } from '../controllers/auth.controller';
 import { validateBody } from '../middlewares/validate.middleware';
-import { changePasswordSchema, loginSchema, registerTenantSchema, resendVerificationSchema, verifyAccountSchema } from '../validation/schemas';
+import { changePasswordSchema, loginSchema, profileNameSchema, registerTenantSchema, resendVerificationSchema, verifyAccountSchema } from '../validation/schemas';
 import { rateLimit } from 'express-rate-limit';
 import { authenticateJWT } from '../middlewares/auth.middleware';
 
@@ -23,6 +23,7 @@ router.post('/login', loginRateLimit, validateBody(loginSchema), (req, res) => a
 router.post('/verify', verifyRateLimit, validateBody(verifyAccountSchema), (req, res) => authController.verify(req, res));
 router.post('/resend-verification', verifyRateLimit, validateBody(resendVerificationSchema), (req, res) => authController.resendVerification(req, res));
 router.get('/me', authenticateJWT, (req, res) => authController.me(req, res));
+router.patch('/profile', authenticateJWT, validateBody(profileNameSchema), (req, res) => authController.updateProfile(req, res));
 router.post('/change-password', authenticateJWT, validateBody(changePasswordSchema), (req, res) => authController.changePassword(req, res));
 
 export const authRoutes = router;

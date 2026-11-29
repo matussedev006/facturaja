@@ -6,12 +6,22 @@ const userService = new UserService();
 
 export class UserController {
   async create(req: AuthenticatedRequest, res: Response) {
-    const user = await userService.createUser(req.user!.tenantId, req.user!.role, req.body);
+    const user = await userService.createUser(
+      req.user!.tenantId,
+      req.user!.role,
+      req.user!.businessType,
+      req.body
+    );
     return res.status(201).json(user);
   }
 
   async getAll(req: AuthenticatedRequest, res: Response) {
     const users = await userService.getUsers(req.user!.tenantId);
+    return res.status(200).json(users);
+  }
+
+  async getOperators(req: AuthenticatedRequest, res: Response) {
+    const users = await userService.getOperators(req.user!.tenantId);
     return res.status(200).json(users);
   }
 

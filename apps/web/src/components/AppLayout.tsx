@@ -5,12 +5,15 @@ import {
   Boxes,
   ClipboardList,
   CreditCard,
+  CircleHelp,
   LayoutDashboard,
   LogOut,
   Menu,
   Pill,
   Receipt,
+  Shield,
   ShoppingCart,
+  Settings,
   Table2,
   Users,
   WalletCards,
@@ -21,6 +24,7 @@ import { Button } from '@/components/ui/Button'
 import { ApiError, api } from '@/lib/api'
 import { businessTypeLabels, roleLabels, type BusinessType, type Role } from '@/lib/format'
 import { useSessionStore, type SessionTenant, type SessionUser } from '@/stores/session'
+import { FeedbackButton } from '@/components/FeedbackButton'
 
 interface AuthMeResponse {
   user: SessionUser
@@ -38,6 +42,7 @@ interface NavigationItem {
 const managementRoles: Role[] = ['ADMIN', 'MANAGER']
 const salesRoles: Role[] = ['ADMIN', 'MANAGER', 'CASHIER']
 const allRoles: Role[] = ['ADMIN', 'MANAGER', 'CASHIER', 'ATTENDANT']
+const platformRoles: Role[] = ['SUPERADMIN']
 
 const navigationItems: NavigationItem[] = [
   { label: 'Painel', path: '/app/dashboard', icon: LayoutDashboard, roles: managementRoles },
@@ -46,6 +51,10 @@ const navigationItems: NavigationItem[] = [
   { label: 'Catálogo', path: '/app/catalog', icon: Boxes, roles: managementRoles },
   { label: 'Clientes', path: '/app/customers', icon: Users, roles: salesRoles },
   { label: 'Vendas', path: '/app/sales', icon: Receipt, roles: managementRoles },
+  { label: 'Equipa', path: '/app/team', icon: Users, roles: ['ADMIN'] },
+  { label: 'Perfil e empresa', path: '/app/profile', icon: Settings, roles: allRoles },
+  { label: 'Manual e Ajuda', path: '/app/ajuda', icon: CircleHelp, roles: [...allRoles, 'SUPERADMIN'] },
+  { label: 'Plataforma', path: '/app/platform', icon: Shield, roles: platformRoles },
   { label: 'Fichas técnicas', path: '/app/recipes', icon: ClipboardList, roles: managementRoles, businesses: ['RETAIL'] },
   { label: 'Mesas e comandas', path: '/app/restaurant', icon: Table2, roles: allRoles, businesses: ['RESTAURANT'] },
   { label: 'Ordens de serviço', path: '/app/service-orders', icon: Activity, roles: salesRoles, businesses: ['SERVICES'] },
@@ -115,7 +124,7 @@ export function AppLayout() {
         <div className="hidden border-t border-ink-100 p-4 lg:block">
           <p className="truncate text-sm font-semibold text-ink-800">{user?.name}</p>
           <p className="mt-0.5 truncate text-xs text-ink-500">{user ? roleLabels[user.role] : ''}</p>
-          <p className="mt-1 truncate text-xs text-ink-500">{tenant ? businessTypeLabels[tenant.businessType] : ''}</p>
+          {user?.role !== 'SUPERADMIN' && <p className="mt-1 truncate text-xs text-ink-500">{tenant ? businessTypeLabels[tenant.businessType] : ''}</p>}
         </div>
       </aside>
 
@@ -126,14 +135,18 @@ export function AppLayout() {
               <Menu aria-hidden="true" size={16} />
             </Button>
             <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-ink-900">{tenant?.name ?? 'FacturaJá'}</p>
+              <p className="truncate text-sm font-semibold text-ink-900">{user?.role === 'SUPERADMIN' ? 'FacturaJá · Plataforma' : tenant?.name ?? 'FacturaJá'}</p>
               <p className="truncate text-xs text-ink-500">{user?.name}{user && ` · ${roleLabels[user.role]}`}</p>
+              {user?.role !== 'SUPERADMIN' && tenant?.plan === 'BETA_FREE' && <p className="truncate text-xs text-ink-500">Plano Beta Gratuito</p>}
             </div>
           </div>
-          <Button className="shrink-0 px-3 sm:px-4" onClick={signOut} variant="secondary">
-            <LogOut aria-hidden="true" size={16} />
-            <span className="hidden sm:inline">Sair</span>
-          </Button>
+          <div className="flex shrink-0 items-center gap-2">
+            {user?.role !== 'SUPERADMIN' && <FeedbackButton />}
+            <Button className="px-3 sm:px-4" onClick={signOut} variant="secondary">
+              <LogOut aria-hidden="true" size={16} />
+              <span className="hidden sm:inline">Sair</span>
+            </Button>
+          </div>
         </header>
         {meQuery.error && !(meQuery.error instanceof ApiError && meQuery.error.status === 401) && (
           <div aria-live="polite" className="flex flex-wrap items-center justify-between gap-3 border-b border-red-200 bg-red-50 px-4 py-2 text-sm text-danger sm:px-6 lg:px-8">
@@ -151,6 +164,9 @@ export function AppLayout() {
 
 export function HomeRedirect() {
   const user = useSessionStore((state) => state.user)
+  if (user?.role === 'SUPERADMIN') {
+    return <Navigate replace to="/app/platform" />
+  }
   if (user?.role === 'ATTENDANT') {
     return <Navigate replace to="/app/restaurant" />
   }

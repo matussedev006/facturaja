@@ -10,7 +10,7 @@ export class RecipeController {
       const { productId, ingredients } = req.body;
 
       if (!productId || !ingredients || !Array.isArray(ingredients)) {
-        return res.status(400).json({ error: 'Informe o productId e o array de ingredientes.' });
+        return res.status(400).json({ error: 'Indique o produto final e os insumos da ficha técnica.' });
       }
 
       const result = await recipeService.setRecipe(req.user!.tenantId, productId, ingredients);

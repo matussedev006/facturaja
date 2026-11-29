@@ -11,14 +11,15 @@ const userController = new UserController();
 router.use(authenticateJWT);
 router.post(
   '/',
-  authorizeRoles(Role.ADMIN, Role.MANAGER),
+  authorizeRoles(Role.ADMIN),
   validateBody(userCreateSchema),
   (req, res) => userController.create(req, res)
 );
-router.get('/', authorizeRoles(Role.ADMIN, Role.MANAGER), (req, res) => userController.getAll(req, res));
+router.get('/operators', authorizeRoles(Role.ADMIN, Role.MANAGER), (req, res) => userController.getOperators(req, res));
+router.get('/', authorizeRoles(Role.ADMIN), (req, res) => userController.getAll(req, res));
 router.patch(
   '/:id',
-  authorizeRoles(Role.ADMIN, Role.MANAGER),
+  authorizeRoles(Role.ADMIN),
   validateParams(idParamsSchema),
   validateBody(userUpdateSchema),
   (req, res) => userController.update(req, res)

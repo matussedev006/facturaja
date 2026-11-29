@@ -1,5 +1,5 @@
 import { prisma } from '../config/prisma';
-import { BusinessType, PaymentMethod, Prisma, Role } from '@prisma/client';
+import { BusinessType, PaymentMethod, Prisma, ProductPurpose, Role } from '@prisma/client';
 import { ForbiddenError, NotFoundError, ValidationError } from '../errors/app-error';
 
 interface SaleItemInput {
@@ -68,6 +68,9 @@ export class SaleService {
         if (!product) {
           throw new NotFoundError(`Produto não encontrado: ${item.productId}`);
         }
+        if (businessType === BusinessType.RETAIL && product.purpose === ProductPurpose.RAW_MATERIAL) {
+          throw new ValidationError(`A matéria-prima "${product.name}" não pode ser vendida directamente. Registe um produto final para venda.`);
+        }
         lines.push({
           item,
           quantity: new Prisma.Decimal(item.quantity),
@@ -77,7 +80,7 @@ export class SaleService {
       }
 
       const subtotal = lines.reduce(
-        (sum, line) => sum.add(line.unitPrice.mul(line.quantity)),
+        (sum, line) => sum.add(line.unitPrice.mul(line.quantity).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP)),
         new Prisma.Decimal(0)
       );
       if (discountAmount.gt(subtotal)) {
@@ -128,7 +131,7 @@ export class SaleService {
             productId: item.productId,
             quantity,
             unitPrice: product.price,
-            total: product.price.mul(quantity),
+            total: product.price.mul(quantity).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP),
           },
         });
 
@@ -203,7 +206,12 @@ export class SaleService {
         if (product.recipes && product.recipes.length > 0) {
           for (const recipe of product.recipes) {
             const rawMaterial = await tx.product.findFirst({
-              where: { id: recipe.rawMaterialId, tenantId, isActive: true },
+              where: {
+                id: recipe.rawMaterialId,
+                tenantId,
+                isActive: true,
+                purpose: ProductPurpose.RAW_MATERIAL,
+              },
             });
 
             if (!rawMaterial) {

@@ -4,7 +4,7 @@ import { randomInt } from 'crypto';
 import { BusinessType } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { getJwtSecret } from '../config/security';
-import { ConflictError, NotFoundError, ServiceUnavailableError, UnauthorizedError, ValidationError } from '../errors/app-error';
+import { ConflictError, ForbiddenError, NotFoundError, ServiceUnavailableError, UnauthorizedError, ValidationError } from '../errors/app-error';
 import { MailService } from './mail.service';
 
 const mailService = new MailService();
@@ -172,6 +172,10 @@ export class AuthService {
     const isPasswordValid = await bcrypt.compare(password, user.password);
     if (!isPasswordValid) throw new UnauthorizedError('Credenciais inválidas.');
 
+    if (user.role !== 'SUPERADMIN' && user.tenant.planStatus !== 'ACTIVE') {
+      throw new ForbiddenError('A empresa encontra-se suspensa. Contacte o suporte da FacturaJá.');
+    }
+
     if (!user.emailVerified) {
       throw new UnauthorizedError('A sua conta ainda não foi confirmada. Introduza o código de 6 dígitos enviado para o seu e-mail.');
     }
@@ -200,6 +204,8 @@ export class AuthService {
         name: user.tenant.name,
         nuit: user.tenant.nuit,
         businessType: user.tenant.businessType,
+        plan: user.tenant.plan,
+        planStatus: user.tenant.planStatus,
       },
     };
   }
@@ -212,7 +218,17 @@ export class AuthService {
         name: true,
         email: true,
         role: true,
-        tenant: { select: { name: true, nuit: true, businessType: true } },
+        tenant: {
+          select: {
+            name: true,
+            nuit: true,
+            businessType: true,
+            phone: true,
+            address: true,
+            plan: true,
+            planStatus: true,
+          },
+        },
       },
     });
     if (!user) throw new NotFoundError('Utilizador não encontrado.');
@@ -220,6 +236,19 @@ export class AuthService {
       user: { id: user.id, name: user.name, email: user.email, role: user.role },
       tenant: user.tenant,
     };
+  }
+
+  async updateProfile(userId: string, tenantId: string, name: string) {
+    const updated = await prisma.user.updateMany({
+      where: { id: userId, tenantId, isActive: true },
+      data: { name },
+    });
+    if (updated.count !== 1) throw new NotFoundError('Utilizador não encontrado.');
+
+    return prisma.user.findFirstOrThrow({
+      where: { id: userId, tenantId },
+      select: { id: true, name: true, email: true, role: true },
+    });
   }
 
   async changePassword(userId: string, tenantId: string, currentPassword: string, newPassword: string) {

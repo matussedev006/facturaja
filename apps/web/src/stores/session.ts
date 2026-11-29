@@ -14,6 +14,8 @@ export interface SessionTenant {
   name: string
   nuit: string
   businessType: BusinessType
+  plan?: string
+  planStatus?: 'ACTIVE' | 'SUSPENDED'
 }
 
 interface SessionState {

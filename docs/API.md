@@ -44,15 +44,13 @@ JSON malformado devolve `400` com `{ "error": "JSON de entrada inválido." }`. O
 
 ```json
 {
-  "tenant": { "id": "uuid", "name": "Loja Exemplo", "nuit": "123456789", "businessType": "RETAIL" },
-  "user": {
-    "id": "uuid", "tenantId": "uuid", "name": "Admin", "email": "admin@exemplo.co.mz",
-    "password": "<hash bcrypt>", "role": "ADMIN", "isActive": true, "createdAt": "2026-10-13T03:00:00.000Z", "updatedAt": "2026-10-13T03:00:00.000Z"
-  }
+  "tenant": { "id": "uuid", "name": "Loja Exemplo", "nuit": "123456789", "businessType": "RETAIL", "plan": "BETA_FREE", "planStatus": "ACTIVE" },
+  "user": { "id": "uuid", "name": "Admin", "email": "admin@exemplo.co.mz", "role": "ADMIN", "emailVerified": false },
+  "message": "Empresa registada com sucesso. Enviámos um código de confirmação de 6 dígitos para o seu e-mail."
 }
 ```
 
-  A resposta actual contém o hash bcrypt em `user.password`; não o guardar nem registar em logs.
+  A resposta não contém a palavra-passe nem o respectivo hash.
 - **Erros:** `400` validação; `409` NUIT ou email já registado; `429` limite de pedidos.
 
 ### `POST /api/auth/login`
@@ -105,11 +103,20 @@ JSON malformado devolve `400` com `{ "error": "JSON de entrada inválido." }`. O
 ```json
 {
   "user": { "id": "uuid", "name": "Admin", "email": "admin@exemplo.co.mz", "role": "ADMIN" },
-  "tenant": { "name": "Loja Exemplo", "nuit": "123456789", "businessType": "RETAIL" }
+  "tenant": { "name": "Loja Exemplo", "nuit": "123456789", "businessType": "RETAIL", "phone": "841234567", "address": null, "plan": "BETA_FREE", "planStatus": "ACTIVE" }
 }
 ```
 
 - **Erros:** `401` token inválido/expirado; `404` utilizador não encontrado.
+
+O papel `SUPERADMIN` é atribuído apenas por um operador com acesso administrativo à base de dados, a uma conta activa e verificada. Os endpoints de gestão de funcionários não permitem atribuir esse papel. O middleware volta a ler o papel da base de dados em cada pedido e impede o `SUPERADMIN` de aceder às rotas operacionais dos tenants.
+
+### `PATCH /api/auth/profile`
+
+- **Autenticação:** qualquer utilizador autenticado.
+- **Corpo:** `name` (string não vazia, obrigatório).
+- **Sucesso:** `200`, utilizador actualizado sem dados de autenticação.
+- **Erros:** `400` validação; `401`; `404` utilizador não encontrado.
 
 ### `POST /api/auth/change-password`
 
@@ -124,8 +131,8 @@ Todos os endpoints exigem autenticação.
 
 ### `POST /api/users`
 
-- **Papéis:** `ADMIN`, `MANAGER`. Um `ADMIN` pode criar `MANAGER`, `CASHIER` ou `ATTENDANT`; um `MANAGER` só pode criar `CASHIER` ou `ATTENDANT`.
-- **Tipo de negócio:** qualquer.
+- **Papel:** apenas `ADMIN`.
+- **Tipo de negócio:** qualquer. `ATTENDANT` só pode ser atribuído a empresas de `RESTAURANT`.
 - **Corpo:** `name` (string não vazia), `email` (email), `password` (string >= 8 caracteres), `role` (`MANAGER`, `CASHIER` ou `ATTENDANT`); todos obrigatórios.
 - **Sucesso:** `201` — utilizador sem palavra-passe:
 
@@ -133,11 +140,11 @@ Todos os endpoints exigem autenticação.
 { "id": "uuid", "name": "Caixa", "email": "caixa@exemplo.co.mz", "role": "CASHIER", "isActive": true, "createdAt": "2026-10-13T03:00:00.000Z" }
 ```
 
-- **Erros:** `400` validação; `403` papel sem permissão ou Manager a tentar atribuir papel não permitido; `409` email já utilizado.
+- **Erros:** `400` validação ou cargo incompatível com o negócio; `401`; `403` papel sem permissão; `409` email já utilizado.
 
 ### `GET /api/users`
 
-- **Papéis:** `ADMIN`, `MANAGER`. **Tipo de negócio:** qualquer.
+- **Papel:** apenas `ADMIN`. **Tipo de negócio:** qualquer.
 - **Query/corpo:** nenhum.
 - **Sucesso:** `200`, array de utilizadores sem password, por exemplo:
 
@@ -147,13 +154,19 @@ Todos os endpoints exigem autenticação.
 
 - **Erros:** `401`, `403`.
 
+### `GET /api/users/operators`
+
+- **Papéis:** `ADMIN`, `MANAGER`. **Query/corpo:** nenhum.
+- **Sucesso:** `200`, lista no tenant com `id`, `name`, `email` e `role`, usada para filtrar registos por operador.
+- **Erros:** `401`; `403`.
+
 ### `PATCH /api/users/:id`
 
-- **Papéis:** `ADMIN`, `MANAGER`. **Tipo de negócio:** qualquer.
+- **Papel:** apenas `ADMIN`. **Tipo de negócio:** qualquer.
 - **Parâmetros:** `id` (string não vazia).
-- **Corpo:** pelo menos um campo; `name` (string não vazia), `role` (`ADMIN`, `MANAGER`, `CASHIER`, `ATTENDANT`) e/ou `isActive` (boolean), todos opcionais.
+- **Corpo:** pelo menos um campo; `name` (string não vazia), `role` (`MANAGER`, `CASHIER`, `ATTENDANT`) e/ou `isActive` (boolean), todos opcionais. `ATTENDANT` só está disponível para restauração.
 - **Sucesso:** `200`, utilizador actualizado no formato da listagem.
-- **Erros:** `400` validação, tentativa de auto-desactivação ou remoção/desactivação do último ADMIN activo; `401`; `403` papel sem permissão (Managers apenas podem gerir CASHIER/ATTENDANT); `404` utilizador não encontrado.
+- **Erros:** `400` validação, tentativa de auto-desactivação/alteração do próprio cargo ou remoção do último ADMIN activo; `401`; `403` papel sem permissão; `404` utilizador não encontrado.
 
 ### `PATCH /api/users/:id/password`
 
@@ -161,6 +174,54 @@ Todos os endpoints exigem autenticação.
 - **Parâmetros:** `id` (string não vazia). **Corpo:** `password` (string >= 8 caracteres, obrigatório).
 - **Sucesso:** `200` — `{ "message": "Palavra-passe redefinida com sucesso." }`.
 - **Erros:** `400` validação; `401`; `403`; `404` utilizador não encontrado.
+
+### `PATCH /api/tenant/profile`
+
+- **Papel:** apenas `ADMIN`; os dados são sempre limitados ao tenant do token.
+- **Corpo:** `name` e `phone` (strings não vazias), `address` (string até 500 caracteres ou `null`), todos obrigatórios. Campos não reconhecidos, incluindo `businessType` e `nuit`, são rejeitados.
+- **Sucesso:** `200`, empresa actualizada com `id`, `name`, `nuit`, `phone`, `address` e `businessType`.
+- **Erros:** `400` validação; `401`; `403`; `404` empresa não encontrada.
+
+## Administração da plataforma
+
+Todas as rotas abaixo exigem autenticação e o papel `SUPERADMIN`. Esse papel só pode ser atribuído através de acesso administrativo à base de dados, nunca por um endpoint da aplicação.
+
+### `GET /api/admin/overview`
+
+- **Sucesso:** `200`, totais globais de empresas activas/suspensas, utilizadores activos em empresas activas, vendas (quantidade e valor total) e feedback não lido.
+
+### `GET /api/admin/companies`
+
+- **Query:** `page` (inteiro >= 1, default 1), `limit` (inteiro 1–100, default 20), `status` (`ACTIVE` ou `SUSPENDED`, opcional).
+- **Sucesso:** `200`, lista paginada com nome, NUIT, tipo de negócio, plano, estado e data de registo.
+
+### `PATCH /api/admin/companies/:id/status`
+
+- **Parâmetros:** `id` da empresa. **Corpo:** `status` (`ACTIVE` ou `SUSPENDED`).
+- **Sucesso:** `200`, empresa actualizada.
+- **Efeito:** a suspensão bloqueia o acesso normal da empresa à API; o `SUPERADMIN` mantém acesso à área da plataforma.
+- **Erros:** `400` estado inválido; `401`; `403`; `404` empresa não encontrada.
+
+### `GET /api/admin/feedback`
+
+- **Query:** `page`, `limit` (paginação padrão) e `filter` (`all` ou `unread`, opcional).
+- **Sucesso:** `200`, lista paginada com avaliação, categoria, comentário, página, estado de leitura, utilizador e empresa.
+
+### `PATCH /api/admin/feedback/:id/read`
+
+- **Parâmetros:** `id` do feedback.
+- **Sucesso:** `200` — `{ "id": "uuid", "isRead": true }`.
+- **Erros:** `401`; `403`; `404` feedback não encontrado.
+
+## Feedback
+
+### `POST /api/feedback`
+
+- **Autenticação:** qualquer utilizador activo de uma empresa activa.
+- **Corpo:** `rating` (inteiro de 1 a 5), `category` (`SUGGESTION`, `BUG`, `PRAISE`, `OTHER`), `comment` (texto até 2000 caracteres ou `null`) e `pageRoute` (caminho interno iniciado por `/`).
+- **Sucesso:** `201`, confirmação com `id`, avaliação, categoria, estado de leitura e data.
+- **Erros:** `400` dados inválidos; `401`; `403`; `429` limite de envios.
+- `tenantId` e `userId` são sempre obtidos do token; o cliente não pode escolher a empresa nem o utilizador associados ao feedback.
 
 ## Caixa
 
@@ -172,16 +233,23 @@ Todos os endpoints exigem autenticação e papel `ADMIN`, `MANAGER` ou `CASHIER`
 - **Sucesso:** `200`.
 
 ```json
-{ "isOpen": true, "register": { "id": "uuid", "tenantId": "uuid", "userId": "uuid", "openingBalance": "500.00", "status": "OPEN", "openedAt": "2026-10-13T03:00:00.000Z", "movements": [] } }
+{ "isOpen": true, "register": { "id": "uuid", "tenantId": "uuid", "userId": "uuid", "user": { "id": "uuid", "name": "Caixa", "email": "caixa@exemplo.co.mz" }, "openingBalance": "500.00", "status": "OPEN", "openedAt": "2026-10-13T03:00:00.000Z", "movements": [] } }
 ```
 
   Sem caixa aberto, `isOpen` é `false` e `register` é `null`.
 - **Erros:** `401`, `403`.
 
+### `GET /api/cash/history`
+
+- **Papel:** apenas `ADMIN`. Os registos são sempre limitados ao tenant do token.
+- **Query:** `page` (inteiro >= 1, default 1), `limit` (inteiro 1–100, default 20), `userId` (opcional; filtra quem abriu, fechou ou movimentou o caixa).
+- **Sucesso:** `200`, lista paginada com funcionário de abertura (`user`), funcionário de fecho (`closedBy`) e movimentos, cada um com o respectivo `user`.
+- **Erros:** `400` query inválida; `401`; `403`.
+
 ### `POST /api/cash/open`
 
 - **Tipo de negócio:** qualquer. **Corpo:** `openingBalance` (número/string decimal >= 0, obrigatório).
-- **Sucesso:** `201`, registo criado, por exemplo `{ "id": "uuid", "tenantId": "uuid", "userId": "uuid", "openingBalance": "500.00", "status": "OPEN", "openedAt": "2026-10-13T03:00:00.000Z" }`.
+- **Sucesso:** `201`, registo criado com `user` (operador que abriu o caixa).
 - **Erros:** `400` valor inválido; `401`; `403`; `409` já existe caixa aberto para o operador.
 
 ### `POST /api/cash/movement`
@@ -190,7 +258,7 @@ Todos os endpoints exigem autenticação e papel `ADMIN`, `MANAGER` ou `CASHIER`
 - **Sucesso:** `201`, movimento criado:
 
 ```json
-{ "id": "uuid", "cashRegisterId": "uuid", "type": "SUPPLY", "amount": "100.00", "reason": "Reforço", "createdAt": "2026-10-13T03:00:00.000Z" }
+{ "id": "uuid", "cashRegisterId": "uuid", "userId": "uuid", "user": { "id": "uuid", "name": "Caixa", "email": "caixa@exemplo.co.mz" }, "type": "SUPPLY", "amount": "100.00", "reason": "Reforço", "createdAt": "2026-10-13T03:00:00.000Z" }
 ```
 
 - **Erros:** `400` entrada inválida; `401`; `403` CASHIER não é proprietário; `404` caixa inexistente/fechado.
@@ -198,7 +266,7 @@ Todos os endpoints exigem autenticação e papel `ADMIN`, `MANAGER` ou `CASHIER`
 ### `POST /api/cash/close`
 
 - **Tipo de negócio:** qualquer. **Corpo:** `cashRegisterId` (string, obrigatório), `physicalCount` (decimal >= 0, obrigatório).
-- **Sucesso:** `200`, caixa fechado com `closingBalance`, `systemBalance`, `discrepancy`, `status: "CLOSED"`, totais por método `paymentTotals` e totais de pagamentos de clientes `customerPaymentTotals`.
+- **Sucesso:** `200`, caixa fechado com `user` (abertura), `closedBy` (fecho), `closingBalance`, `systemBalance`, `discrepancy`, `status: "CLOSED"`, totais por método `paymentTotals` e totais de pagamentos de clientes `customerPaymentTotals`.
 
 ```json
 {
@@ -240,22 +308,23 @@ Todos os endpoints exigem autenticação; não exigem tipo de negócio específi
 
 ### `POST /api/catalog/products`
 
-- **Papéis:** `ADMIN`, `MANAGER`. **Corpo:** `categoryId` (string, obrigatório), `name` (string não vazia, obrigatório), `barcode` (string, opcional), `price` (decimal > 0, obrigatório), `costPrice` (decimal >= 0, opcional), `stockQty` (decimal >= 0, obrigatório), `minStock` (decimal >= 0, opcional), `isService` (boolean, opcional, default `false`).
+- **Papéis:** `ADMIN`, `MANAGER`. **Corpo:** `categoryId` (string, obrigatório), `name` (string não vazia, obrigatório), `barcode` (string, opcional), `price` (decimal > 0 para produtos vendáveis; para matéria-prima pode ser omitido ou igual a zero), `costPrice` (decimal >= 0, opcional), `stockQty` (decimal >= 0, obrigatório), `minStock` (decimal >= 0, opcional), `isService` (boolean, opcional, default `false`), `purpose` (`RESALE`, `FINISHED` ou `RAW_MATERIAL`, default `RESALE`) e `unit` (`UNIT`, `BOX`, `PACK`, `BAG`, `KG`, `GRAM`, `LITER` ou `METER`, default `UNIT`).
+- `FINISHED` e `RAW_MATERIAL` só estão disponíveis para empresas de Retalho. Uma matéria-prima não pode ser vendida directamente; os produtos de revenda não precisam de ficha técnica.
 - **Sucesso:** `201`, produto criado, por exemplo:
 
 ```json
-{ "id": "uuid", "tenantId": "uuid", "categoryId": "uuid", "name": "Água", "barcode": "123", "price": "25.00", "costPrice": "10.00", "stockQty": "5.000", "minStock": "5.000", "isActive": true, "isService": false, "createdAt": "2026-10-13T03:00:00.000Z" }
+{ "id": "uuid", "tenantId": "uuid", "categoryId": "uuid", "name": "Água", "barcode": "123", "price": "25.00", "costPrice": "10.00", "stockQty": "5.000", "minStock": "5.000", "purpose": "RESALE", "unit": "UNIT", "isActive": true, "isService": false, "createdAt": "2026-10-13T03:00:00.000Z" }
 ```
 
 - **Erros:** `400` campos/valores inválidos; `401`; `403`; `404` categoria fora do tenant.
 
 ### `GET /api/catalog/products`
 
-- **Query:** `page` (inteiro >= 1, opcional, default 1), `limit` (inteiro 1–100, opcional, default 20), `search` (string não vazia, opcional; procura sem distinguir maiúsculas/minúsculas por nome ou código de barras).
+- **Query:** `page` (inteiro >= 1, opcional, default 1), `limit` (inteiro 1–100, opcional, default 20), `search` (string não vazia, opcional; procura sem distinguir maiúsculas/minúsculas por nome ou código de barras), `excludePurpose` (finalidade a excluir, opcional; o Ponto de venda usa `RAW_MATERIAL`).
 - **Sucesso:** `200`, paginação padrão, produtos activos com `category`, por exemplo:
 
 ```json
-{ "data": [{ "id": "uuid", "name": "Água", "price": "25.00", "stockQty": "5.000", "isService": false, "category": { "id": "uuid", "name": "Bebidas" } }], "meta": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 } }
+{ "data": [{ "id": "uuid", "name": "Água", "price": "25.00", "stockQty": "5.000", "purpose": "RESALE", "unit": "UNIT", "isService": false, "category": { "id": "uuid", "name": "Bebidas" } }], "meta": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 } }
 ```
 
 - **Erros:** `400` query inválida; `401`.
@@ -263,21 +332,28 @@ Todos os endpoints exigem autenticação; não exigem tipo de negócio específi
 ### `PATCH /api/catalog/products/:id`
 
 - **Papéis:** `ADMIN`, `MANAGER`. **Parâmetros:** `id`.
-- **Corpo:** pelo menos um campo; `name` (string não vazia), `barcode` (string ou `null`), `price` (decimal > 0), `costPrice` (decimal >= 0 ou `null`), `minStock` (decimal >= 0 ou `null`), `categoryId` (string), `isActive` (boolean) e/ou `isService` (boolean), todos opcionais. `stockQty` não é editável nesta rota.
+- **Corpo:** pelo menos um campo; `name` (string não vazia), `barcode` (string ou `null`), `price` (decimal >= 0; apenas matéria-prima pode ter preço zero), `costPrice` (decimal >= 0 ou `null`), `minStock` (decimal >= 0 ou `null`), `categoryId` (string), `isActive` (boolean), `isService` (boolean), `purpose` (`RESALE`, `FINISHED` ou `RAW_MATERIAL`) e `unit` (enum de unidades), todos opcionais. `stockQty` não é editável nesta rota. Não é possível alterar a finalidade ou unidade de um produto ligado a uma ficha técnica, nem alterar uma unidade com stock, movimentos ou vendas registados.
 - **Sucesso:** `200`, produto actualizado com `category`.
 - **Erros:** `400`; `401`; `403`; `404` produto ou categoria não encontrado no tenant.
 
 ### `POST /api/catalog/products/:id/stock`
 
 - **Papéis:** `ADMIN`, `MANAGER`. **Parâmetros:** `id`.
-- **Corpo:** `type` (`ENTRY` ou `ADJUSTMENT`, obrigatório), `quantity` (decimal, obrigatório; ENTRY > 0, ADJUSTMENT diferente de 0), `reason` (string não vazia, obrigatório). Ajuste negativo reduz stock.
+- **Corpo:** `type` (`ENTRY`, `EXIT` ou `ADJUSTMENT`, obrigatório), `quantity` (decimal, obrigatório; entrada e saída > 0, ajuste diferente de 0), `reason` (string não vazia, obrigatório). Uma saída reduz stock e não pode deixá-lo negativo. O ajuste é uma diferença assinada: positivo aumenta, negativo reduz.
 - **Sucesso:** `201` — movimento:
 
 ```json
 { "id": "uuid", "tenantId": "uuid", "productId": "uuid", "userId": "uuid", "type": "ENTRY", "quantity": "5.000", "reason": "Reposição", "createdAt": "2026-10-13T03:00:00.000Z" }
 ```
 
-- **Erros:** `400` dados inválidos ou ajuste que deixaria stock negativo; `401`; `403`; `404` produto não encontrado no tenant.
+- **Erros:** `400` dados inválidos, saída superior ao stock ou ajuste que deixaria stock negativo; `401`; `403`; `404` produto não encontrado no tenant.
+
+### `GET /api/catalog/stock-movements`
+
+- **Papel:** apenas `ADMIN`. Os registos são sempre limitados ao tenant do token.
+- **Query:** `page` (inteiro >= 1, default 1), `limit` (inteiro 1–100, default 20), `userId` (opcional; filtra pelo funcionário responsável).
+- **Sucesso:** `200`, lista paginada com produto, unidade e operador (`user`) de cada movimento.
+- **Erros:** `400` query inválida; `401`; `403`.
 
 ## Vendas
 
@@ -285,6 +361,7 @@ Todos os endpoints exigem autenticação; não exigem tipo de negócio específi
 
 - **Autenticação / papéis:** token obrigatório; `ADMIN`, `MANAGER`, `CASHIER`. **Tipo de negócio:** qualquer; tenants `PHARMACY` consomem lotes FEFO para produtos físicos.
 - **Corpo:** `cashRegisterId` (string, obrigatório), `paymentMethod` (`CASH`, `MPESA`, `EMOLA`, `POS_CARD`, `BANK_TRANSFER`, `CREDIT_ACCOUNT`, obrigatório), `customerId` (string, opcional; obrigatório para `CREDIT_ACCOUNT`), `discount` (decimal >= 0, opcional), `items` (array não vazio, obrigatório) com cada item contendo `productId` (string) e `quantity` (decimal > 0). O preço é lido do catálogo; `unitPrice` não faz parte do contrato.
+- Em empresas de Retalho, produtos classificados como `RAW_MATERIAL` não podem ser vendidos directamente.
 - **Sucesso:** `201`, venda e itens:
 
 ```json
@@ -400,13 +477,13 @@ Todos os endpoints exigem autenticação e tipo de negócio `RESTAURANT`.
 
 ## Fichas técnicas
 
-Todos os endpoints exigem autenticação, papel `ADMIN` ou `MANAGER`; qualquer tipo de negócio.
+Todos os endpoints exigem autenticação e papel `ADMIN` ou `MANAGER`, e estão disponíveis apenas para empresas de Retalho. A ficha técnica associa insumos (`RAW_MATERIAL`) a um produto final (`FINISHED`); produtos de revenda (`RESALE`) não precisam de ficha técnica.
 
 ### `POST /api/recipes`
 
-- **Corpo:** `productId` (string, obrigatório), `ingredients` (array não vazio, obrigatório) de `{ "rawMaterialId": string, "quantity": decimal > 0 }`.
+- **Corpo:** `productId` (string, obrigatório; deve identificar um produto final), `ingredients` (array não vazio, obrigatório) de `{ "rawMaterialId": string, "quantity": decimal > 0 }` com produtos classificados como matéria-prima.
 - **Sucesso:** `201` — `{ "message": "Ficha Técnica configurada com sucesso.", "result": { "count": 2 } }`.
-- **Erros:** `400` dados/quantidades inválidos; `401`; `403`; `404` produto ou matéria-prima não disponível no tenant.
+- **Erros:** `400` dados/quantidades/finalidade inválidos; `401`; `403` tipo de negócio; `404` produto ou matéria-prima não disponível no tenant.
 
 ### `GET /api/recipes/:productId`
 

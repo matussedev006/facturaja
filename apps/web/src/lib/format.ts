@@ -1,12 +1,54 @@
-export type Role = 'ADMIN' | 'MANAGER' | 'CASHIER' | 'ATTENDANT'
+export type Role = 'ADMIN' | 'MANAGER' | 'CASHIER' | 'ATTENDANT' | 'SUPERADMIN'
 export type BusinessType = 'RETAIL' | 'RESTAURANT' | 'SERVICES' | 'PHARMACY' | 'CREDIT'
 export type PaymentMethod = 'CASH' | 'MPESA' | 'EMOLA' | 'POS_CARD' | 'BANK_TRANSFER' | 'CREDIT_ACCOUNT'
+export type ProductPurpose = 'RESALE' | 'FINISHED' | 'RAW_MATERIAL'
+export type ProductUnit = 'UNIT' | 'BOX' | 'PACK' | 'BAG' | 'KG' | 'GRAM' | 'LITER' | 'METER'
+
+export const productPurposeLabels: Record<ProductPurpose, string> = {
+  RESALE: 'Produto de revenda',
+  FINISHED: 'Produto final',
+  RAW_MATERIAL: 'Insumo / matéria-prima',
+}
+
+export const productUnitLabels: Record<ProductUnit, string> = {
+  UNIT: 'Unidade',
+  BOX: 'Caixa',
+  PACK: 'Pacote',
+  BAG: 'Saco',
+  KG: 'Kg',
+  GRAM: 'Grama',
+  LITER: 'Litro',
+  METER: 'Metro',
+}
+
+export const productUnitShortLabels: Record<ProductUnit, string> = {
+  UNIT: 'un.',
+  BOX: 'caixa',
+  PACK: 'pacote',
+  BAG: 'saco',
+  KG: 'kg',
+  GRAM: 'g',
+  LITER: 'L',
+  METER: 'm',
+}
+
+export const productUnitSteps: Record<ProductUnit, string> = {
+  UNIT: '1',
+  BOX: '1',
+  PACK: '1',
+  BAG: '1',
+  KG: '0.05',
+  GRAM: '1',
+  LITER: '0.1',
+  METER: '0.1',
+}
 
 export const roleLabels: Record<Role, string> = {
   ADMIN: 'Administrador',
   MANAGER: 'Gestor',
   CASHIER: 'Caixa',
   ATTENDANT: 'Atendente',
+  SUPERADMIN: 'Superadministrador da plataforma',
 }
 
 export const businessTypeLabels: Record<BusinessType, string> = {

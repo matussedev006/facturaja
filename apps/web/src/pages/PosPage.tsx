@@ -11,7 +11,16 @@ import { Modal } from '@/components/ui/Modal'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Select } from '@/components/ui/Select'
 import { ApiError, api } from '@/lib/api'
-import { formatDateTime, formatMoney, paymentMethodLabels, type PaymentMethod } from '@/lib/format'
+import {
+  formatDateTime,
+  formatMoney,
+  paymentMethodLabels,
+  productUnitShortLabels,
+  productUnitSteps,
+  type PaymentMethod,
+  type ProductPurpose,
+  type ProductUnit,
+} from '@/lib/format'
 import { useSessionStore } from '@/stores/session'
 
 interface Product {
@@ -21,6 +30,8 @@ interface Product {
   price: string
   stockQty: string
   isService: boolean
+  purpose: ProductPurpose
+  unit: ProductUnit
   category?: { name: string }
 }
 
@@ -62,7 +73,7 @@ interface SaleResponse {
 
 interface CartLine {
   product: Product
-  quantity: number
+  quantity: string
 }
 
 interface ReceiptData {
@@ -93,6 +104,28 @@ function centsToAmount(cents: bigint): string {
   const negative = cents < 0n
   const absolute = negative ? -cents : cents
   return `${negative ? '-' : ''}${absolute / 100n}.${String(absolute % 100n).padStart(2, '0')}`
+}
+
+function quantityToThousandths(quantity: string): bigint {
+  const match = /^(\d*)(?:\.(\d*))?$/.exec(quantity.trim())
+  if (!match) return 0n
+  const fraction = (match[2] ?? '').padEnd(3, '0').slice(0, 3)
+  return BigInt(match[1] || '0') * 1000n + BigInt(fraction || '0')
+}
+
+function quantityIsValid(quantity: string): boolean {
+  return /^\d+(?:\.\d{1,3})?$/.test(quantity.trim()) && quantityToThousandths(quantity) > 0n
+}
+
+function thousandthsToQuantity(quantity: bigint): string {
+  const whole = quantity / 1000n
+  const fraction = String(quantity % 1000n).padStart(3, '0').replace(/0+$/, '')
+  return fraction ? `${whole}.${fraction}` : String(whole)
+}
+
+function lineAmountCents(price: string, quantity: string): bigint {
+  const amount = amountToCents(price) * quantityToThousandths(quantity)
+  return (amount + 500n) / 1000n
 }
 
 const paymentMethods: PaymentMethod[] = ['CASH', 'MPESA', 'EMOLA', 'POS_CARD', 'BANK_TRANSFER', 'CREDIT_ACCOUNT']
@@ -131,7 +164,7 @@ export function PosPage() {
 
   const productsQuery = useQuery({
     queryKey: ['catalog', tenantId, 'products', debouncedSearch, page],
-    queryFn: () => api<PageResult<Product>>(`/api/catalog/products?page=${page}&limit=10${debouncedSearch ? `&search=${encodeURIComponent(debouncedSearch)}` : ''}`),
+    queryFn: () => api<PageResult<Product>>(`/api/catalog/products?page=${page}&limit=10&excludePurpose=RAW_MATERIAL${debouncedSearch ? `&search=${encodeURIComponent(debouncedSearch)}` : ''}`),
     enabled: cashQuery.data?.isOpen === true,
   })
 
@@ -142,7 +175,7 @@ export function PosPage() {
   })
 
   const subtotalCents = useMemo(
-    () => cart.reduce((sum, line) => sum + amountToCents(line.product.price) * BigInt(line.quantity), 0n),
+    () => cart.reduce((sum, line) => sum + lineAmountCents(line.product.price, line.quantity), 0n),
     [cart],
   )
   const requestedDiscountCents = discountAllowed ? amountToCents(discount || '0') : 0n
@@ -158,7 +191,7 @@ export function PosPage() {
       method: 'POST',
       body: {
         cashRegisterId: cashQuery.data?.register?.id,
-        items: cart.map(({ product, quantity }) => ({ productId: product.id, quantity })),
+        items: cart.map(({ product, quantity }) => ({ productId: product.id, quantity: Number(quantity) })),
         paymentMethod,
         ...(paymentMethod === 'CREDIT_ACCOUNT' ? { customerId } : {}),
         ...(discountAllowed && discountCents > 0n ? { discount: centsToAmount(discountCents) } : {}),
@@ -191,12 +224,13 @@ export function PosPage() {
   const addToCart = useCallback((product: Product) => {
     setCart((current) => {
       const existing = current.find((line) => line.product.id === product.id)
+      const step = quantityToThousandths(productUnitSteps[product.unit])
       if (existing) {
         return current.map((line) => line.product.id === product.id
-          ? { ...line, quantity: line.quantity + 1 }
+          ? { ...line, quantity: thousandthsToQuantity(quantityToThousandths(line.quantity) + step) }
           : line)
       }
-      return [...current, { product, quantity: 1 }]
+      return [...current, { product, quantity: '1' }]
     })
     setError('')
     setSearch('')
@@ -209,20 +243,26 @@ export function PosPage() {
     if (event.key !== 'Enter' || !search.trim()) return
     event.preventDefault()
     try {
-      const matches = await api<PageResult<Product>>(`/api/catalog/products?page=1&limit=100&search=${encodeURIComponent(search.trim())}`)
-      const exactBarcode = matches.data.find((product) => product.barcode === search.trim())
+      const matches = await api<PageResult<Product>>(`/api/catalog/products?page=1&limit=100&excludePurpose=RAW_MATERIAL&search=${encodeURIComponent(search.trim())}`)
+      const exactBarcode = matches.data.find((product) => product.barcode === search.trim() && product.purpose !== 'RAW_MATERIAL')
       if (exactBarcode) addToCart(exactBarcode)
     } catch (requestError) {
       setError(apiErrorMessage(requestError))
     }
   }
 
-  function updateQuantity(productId: string, changeBy: number) {
+  function updateQuantity(productId: string, changeBy: -1 | 1) {
     setCart((current) => current
       .map((line) => line.product.id === productId
-        ? { ...line, quantity: Math.round((line.quantity + changeBy) * 1000) / 1000 }
+        ? {
+            ...line,
+            quantity: thousandthsToQuantity(
+              quantityToThousandths(line.quantity) +
+              BigInt(changeBy) * quantityToThousandths(productUnitSteps[line.product.unit]),
+            ),
+          }
         : line)
-      .filter((line) => line.quantity > 0))
+      .filter((line) => quantityToThousandths(line.quantity) > 0n))
   }
 
   function removeLine(productId: string) {
@@ -269,7 +309,7 @@ export function PosPage() {
       <div className="grid gap-6">
         <PageHeader description="Registe vendas e acompanhe o carrinho." title="Ponto de venda" />
         <Card className="mx-auto w-full max-w-xl">
-          <EmptyState description="Para vender, primeiro abra um turno de caixa e informe o fundo de maneio." title="Não há caixa aberto" />
+          <EmptyState description="Para vender, abra primeiro um turno de caixa e indique o fundo de maneio." title="Não existe um turno de caixa aberto" />
           <Link className="mx-auto mt-2 inline-flex min-h-10 items-center justify-center rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800" to="/app/cash">
             Abrir caixa
           </Link>
@@ -284,7 +324,7 @@ export function PosPage() {
 
   return (
     <div className="grid gap-5">
-      <PageHeader description="Pesquise produtos e finalize a venda no caixa aberto." title="Ponto de venda" />
+      <PageHeader description="Pesquise produtos e conclua a venda no caixa aberto." title="Ponto de venda" />
       {error && <div aria-live="polite" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-danger">{error}</div>}
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(360px,0.9fr)]">
         <Card className="grid gap-4">
@@ -325,7 +365,7 @@ export function PosPage() {
                 >
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-semibold text-ink-900">{product.name}</span>
-                    <span className="mt-1 block truncate text-xs text-ink-500">{product.category?.name ?? 'Sem categoria'}{product.barcode ? ` · ${product.barcode}` : ''}{product.isService ? ' · Serviço' : ` · Stock ${product.stockQty}`}</span>
+                    <span className="mt-1 block truncate text-xs text-ink-500">{product.category?.name ?? 'Sem categoria'}{product.barcode ? ` · ${product.barcode}` : ''}{product.isService ? ' · Serviço' : ` · Stock ${product.stockQty} ${productUnitShortLabels[product.unit]}`}</span>
                   </span>
                   <span className="shrink-0 text-sm font-semibold text-ink-900">{formatMoney(product.price)}</span>
                 </button>
@@ -356,11 +396,19 @@ export function PosPage() {
                 <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2" key={product.id}>
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-ink-900">{product.name}</p>
-                    <p className="mt-0.5 text-xs text-ink-500">{formatMoney(product.price)} × {quantity}</p>
+                    <p className="mt-0.5 text-xs text-ink-500">{formatMoney(product.price)} × {quantity} {productUnitShortLabels[product.unit]}</p>
                   </div>
                   <div className="flex items-center gap-1">
                     <Button aria-label={`Diminuir quantidade de ${product.name}`} className="h-8 min-h-8 w-8 p-0" onClick={() => updateQuantity(product.id, -1)} variant="ghost"><Minus aria-hidden="true" size={15} /></Button>
-                    <span className="w-8 text-center text-sm tabular-nums">{quantity}</span>
+                    <input
+                      aria-label={`Quantidade de ${product.name}`}
+                      className="h-8 w-20 rounded-md border border-ink-300 px-2 text-center text-sm tabular-nums"
+                      min="0.001"
+                      onChange={(event) => setCart((current) => current.map((line) => line.product.id === product.id ? { ...line, quantity: event.target.value } : line))}
+                      step="0.001"
+                      type="number"
+                      value={quantity}
+                    />
                     <Button aria-label={`Aumentar quantidade de ${product.name}`} className="h-8 min-h-8 w-8 p-0" onClick={() => updateQuantity(product.id, 1)} variant="ghost"><Plus aria-hidden="true" size={15} /></Button>
                     <Button aria-label={`Remover ${product.name}`} className="h-8 min-h-8 w-8 p-0 text-danger" onClick={() => removeLine(product.id)} variant="ghost"><Trash2 aria-hidden="true" size={15} /></Button>
                   </div>
@@ -394,8 +442,8 @@ export function PosPage() {
                 {receivedCents >= totalCents && <div className="flex justify-between text-sm font-medium text-brand-900"><span>Troco</span><span>{formatMoney(centsToAmount(changeCents))}</span></div>}
               </>
             )}
-            <Button disabled={!cart.length || saleMutation.isPending || (paymentMethod === 'CREDIT_ACCOUNT' && !customerId)} fullWidth id="pos-finalize" type="submit">
-              {saleMutation.isPending ? 'A finalizar…' : 'Finalizar venda'}
+            <Button disabled={!cart.length || cart.some((line) => !quantityIsValid(line.quantity)) || saleMutation.isPending || (paymentMethod === 'CREDIT_ACCOUNT' && !customerId)} fullWidth id="pos-finalize" type="submit">
+              {saleMutation.isPending ? 'A concluir…' : 'Concluir venda'}
               {!saleMutation.isPending && <span className="text-xs font-normal opacity-80">F9</span>}
             </Button>
           </form>
@@ -422,8 +470,8 @@ export function PosPage() {
             <ul className="grid gap-2">
               {receipt.items.map(({ product, quantity }) => (
                 <li className="flex justify-between gap-3" key={product.id}>
-                  <span>{product.name} × {quantity}</span>
-                  <span className="shrink-0">{formatMoney(centsToAmount(amountToCents(product.price) * BigInt(quantity)))}</span>
+                  <span>{product.name} × {quantity} {productUnitShortLabels[product.unit]}</span>
+                  <span className="shrink-0">{formatMoney(centsToAmount(lineAmountCents(product.price, quantity)))}</span>
                 </li>
               ))}
             </ul>

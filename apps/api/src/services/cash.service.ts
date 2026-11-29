@@ -11,7 +11,11 @@ export class CashService {
         status: 'OPEN',
       },
       include: {
-        movements: true,
+        user: { select: { id: true, name: true, email: true } },
+        movements: {
+          include: { user: { select: { id: true, name: true, email: true } } },
+          orderBy: { createdAt: 'desc' },
+        },
       },
     });
   }
@@ -34,6 +38,7 @@ export class CashService {
           openingBalance: new Prisma.Decimal(openingBalance),
           status: 'OPEN',
         },
+        include: { user: { select: { id: true, name: true, email: true } } },
       });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
@@ -77,10 +82,12 @@ export class CashService {
       return tx.cashMovement.create({
         data: {
           cashRegisterId,
+          userId,
           type,
           amount: new Prisma.Decimal(amount),
           reason,
         },
+        include: { user: { select: { id: true, name: true, email: true } } },
       });
     });
   }
@@ -183,6 +190,7 @@ export class CashService {
           closingBalance: physicalCountAmount,
           systemBalance,
           discrepancy,
+          closedByUserId: userId,
           status: 'CLOSED',
           closedAt: new Date(),
         },
@@ -194,6 +202,14 @@ export class CashService {
 
       const closedRegister = await tx.cashRegister.findFirstOrThrow({
         where: { id: cashRegisterId, tenantId },
+        include: {
+          user: { select: { id: true, name: true, email: true } },
+          closedBy: { select: { id: true, name: true, email: true } },
+          movements: {
+            include: { user: { select: { id: true, name: true, email: true } } },
+            orderBy: { createdAt: 'desc' },
+          },
+        },
       });
       return {
         ...closedRegister,
@@ -201,5 +217,50 @@ export class CashService {
         customerPaymentTotals,
       };
     });
+  }
+
+  async getHistory(
+    tenantId: string,
+    filters: { page: number; limit: number; userId?: string }
+  ) {
+    const where: Prisma.CashRegisterWhereInput = {
+      tenantId,
+      ...(filters.userId
+        ? {
+            OR: [
+              { userId: filters.userId },
+              { closedByUserId: filters.userId },
+              { movements: { some: { userId: filters.userId } } },
+            ],
+          }
+        : {}),
+    };
+    const [data, total] = await Promise.all([
+      prisma.cashRegister.findMany({
+        where,
+        include: {
+          user: { select: { id: true, name: true, email: true } },
+          closedBy: { select: { id: true, name: true, email: true } },
+          movements: {
+            include: { user: { select: { id: true, name: true, email: true } } },
+            orderBy: { createdAt: 'desc' },
+          },
+        },
+        orderBy: { openedAt: 'desc' },
+        skip: (filters.page - 1) * filters.limit,
+        take: filters.limit,
+      }),
+      prisma.cashRegister.count({ where }),
+    ]);
+
+    return {
+      data,
+      meta: {
+        page: filters.page,
+        limit: filters.limit,
+        total,
+        totalPages: Math.ceil(total / filters.limit),
+      },
+    };
   }
 }

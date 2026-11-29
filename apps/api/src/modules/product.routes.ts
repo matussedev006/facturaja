@@ -11,6 +11,7 @@ import {
   productSchema,
   productUpdateSchema,
   stockMovementSchema,
+  stockMovementQuerySchema,
 } from '../validation/schemas';
 import { validateQuery } from '../middlewares/validate.middleware';
 
@@ -25,6 +26,7 @@ router.patch('/categories/:id', authorizeRoles(Role.ADMIN, Role.MANAGER), valida
 
 router.post('/products', authorizeRoles(Role.ADMIN, Role.MANAGER), validateBody(productSchema), (req, res) => productController.createProduct(req, res));
 router.get('/products', validateQuery(productQuerySchema), (req, res) => productController.getProducts(req, res));
+router.get('/stock-movements', authorizeRoles(Role.ADMIN), validateQuery(stockMovementQuerySchema), (req, res) => productController.getStockMovements(req, res));
 router.patch('/products/:id', authorizeRoles(Role.ADMIN, Role.MANAGER), validateParams(idParamsSchema), validateBody(productUpdateSchema), (req, res) => productController.updateProduct(req, res));
 router.post('/products/:id/stock', authorizeRoles(Role.ADMIN, Role.MANAGER), validateParams(idParamsSchema), validateBody(stockMovementSchema), (req, res) => productController.recordStockMovement(req, res));
 

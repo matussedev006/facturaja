@@ -59,7 +59,7 @@ export function SalesPage() {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const operatorsQuery = useQuery({
     queryKey: ['users', tenantId, 'sales-filter'],
-    queryFn: () => api<Operator[]>('/api/users'),
+    queryFn: () => api<Operator[]>('/api/users/operators'),
   })
 
   const query = new URLSearchParams({ page: String(page), limit: '20' })

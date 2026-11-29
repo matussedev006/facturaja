@@ -3,7 +3,7 @@ import { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import { prisma } from '../config/prisma';
 import { getJwtSecret } from '../config/security';
-import { UnauthorizedError } from '../errors/app-error';
+import { ForbiddenError, UnauthorizedError } from '../errors/app-error';
 
 export interface UserPayload {
   userId: string;
@@ -40,12 +40,28 @@ export const authenticateJWT = async (
         tenantId: true,
         role: true,
         isActive: true,
-        tenant: { select: { businessType: true } },
+        tenant: { select: { businessType: true, planStatus: true } },
       },
     });
 
     if (!user || !user.isActive) {
       throw new UnauthorizedError('A conta está inativa ou não existe.');
+    }
+
+    const requestPath = req.originalUrl.split('?')[0];
+    const isSuperAdminRoute =
+      requestPath === '/api/admin' || requestPath.startsWith('/api/admin/');
+    const isOwnAccountRoute = [
+      '/api/auth/me',
+      '/api/auth/profile',
+      '/api/auth/change-password',
+    ].includes(requestPath);
+
+    if (user.role === Role.SUPERADMIN && !isSuperAdminRoute && !isOwnAccountRoute) {
+      throw new ForbiddenError('O Superadministrador só pode aceder à área da plataforma e à sua conta.');
+    }
+    if (user.role !== Role.SUPERADMIN && user.tenant.planStatus !== 'ACTIVE') {
+      throw new ForbiddenError('A empresa encontra-se suspensa. Contacte o suporte da FacturaJá.');
     }
 
     req.user = {

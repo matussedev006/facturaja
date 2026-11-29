@@ -37,21 +37,8 @@ export class ProductController {
 
   async createProduct(req: AuthenticatedRequest, res: Response) {
     try {
-      const { categoryId, name, barcode, price, costPrice, stockQty, minStock, isService } = req.body;
-      
-      if (!categoryId || !name || price === undefined || stockQty === undefined) {
-        return res.status(400).json({ error: 'Campos obrigatórios em falta: categoryId, name, price, stockQuantity.' });
-      }
-
       const product = await productService.createProduct(req.user!.tenantId, {
-        categoryId,
-        name,
-        barcode,
-        price: Number(price),
-        costPrice: costPrice !== undefined ? Number(costPrice) : undefined,
-        stockQty: Number(stockQty),
-        minStock: minStock !== undefined ? Number(minStock) : undefined,
-        isService,
+        ...req.body,
       });
 
       return res.status(201).json(product);
@@ -65,11 +52,21 @@ export class ProductController {
       const page = Number(req.query.page ?? 1);
       const limit = Number(req.query.limit ?? 20);
       const search = req.query.search as string | undefined;
-      const products = await productService.getProducts(req.user!.tenantId, page, limit, search);
+      const excludePurpose = req.query.excludePurpose as 'RESALE' | 'FINISHED' | 'RAW_MATERIAL' | undefined;
+      const products = await productService.getProducts(req.user!.tenantId, page, limit, search, excludePurpose);
       return res.status(200).json(products);
     } catch (error) {
       throw error;
     }
+  }
+
+  async getStockMovements(req: AuthenticatedRequest, res: Response) {
+    const movements = await productService.getStockMovements(req.user!.tenantId, {
+      page: Number(req.query.page ?? 1),
+      limit: Number(req.query.limit ?? 20),
+      userId: req.query.userId as string | undefined,
+    });
+    return res.status(200).json(movements);
   }
 
   async updateProduct(req: AuthenticatedRequest, res: Response) {

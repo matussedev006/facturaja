@@ -17,6 +17,15 @@ export class CashController {
     }
   }
 
+  async getHistory(req: AuthenticatedRequest, res: Response) {
+    const history = await cashService.getHistory(req.user!.tenantId, {
+      page: Number(req.query.page ?? 1),
+      limit: Number(req.query.limit ?? 20),
+      userId: req.query.userId as string | undefined,
+    });
+    return res.status(200).json(history);
+  }
+
   async open(req: AuthenticatedRequest, res: Response) {
     try {
       const { openingBalance } = req.body;

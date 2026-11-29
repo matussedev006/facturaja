@@ -49,6 +49,11 @@ export class AuthController {
     return res.status(200).json(result);
   }
 
+  async updateProfile(req: AuthenticatedRequest, res: Response) {
+    const user = await authService.updateProfile(req.user!.userId, req.user!.tenantId, req.body.name);
+    return res.status(200).json(user);
+  }
+
   async changePassword(req: AuthenticatedRequest, res: Response) {
     const { currentPassword, newPassword } = req.body;
     const result = await authService.changePassword(
