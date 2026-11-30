@@ -32,7 +32,7 @@ export function Modal({ open, title, onClose, children, footer }: ModalProps) {
       <section
         aria-labelledby="modal-title"
         aria-modal="true"
-        className="flex max-h-[90vh] max-h-[90dvh] w-full max-w-[calc(100vw-1rem)] flex-col rounded-lg border border-ink-200 bg-white sm:max-w-lg md:max-w-xl"
+        className="flex max-h-[90dvh] w-full max-w-[calc(100vw-1.5rem)] flex-col rounded-lg border border-ink-200 bg-white sm:max-w-lg"
         role="dialog"
       >
         <header className="flex shrink-0 items-center justify-between gap-3 border-b border-ink-200 px-4 py-3 sm:px-5 sm:py-4">

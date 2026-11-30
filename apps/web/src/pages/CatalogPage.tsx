@@ -467,7 +467,7 @@ export function CatalogPage() {
 
       <Modal
         footer={(
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
             <Button onClick={() => setProductModal(false)} variant="secondary">Cancelar</Button>
             <Button disabled={saving || !categories.length} form="product-form" type="submit">{saving ? 'A guardar…' : 'Guardar produto'}</Button>
           </div>
@@ -522,7 +522,7 @@ export function CatalogPage() {
 
       <Modal
         footer={(
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
             <Button onClick={() => setStockProduct(null)} variant="secondary">Cancelar</Button>
             <Button disabled={stockMutation.isPending} form="stock-form" type="submit">{stockMutation.isPending ? 'A guardar…' : 'Registar movimento'}</Button>
           </div>

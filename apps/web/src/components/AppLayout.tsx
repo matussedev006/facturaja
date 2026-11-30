@@ -162,8 +162,8 @@ export function AppLayout() {
       <div className="min-w-0 flex-1 overflow-x-clip">
         <header className="flex min-h-16 items-center justify-between gap-4 border-b border-ink-200 bg-white px-4 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
-            <Button aria-expanded={mobileNavOpen} aria-label={mobileNavOpen ? 'Fechar navegação' : 'Abrir navegação'} className="h-11 min-h-11 w-11 shrink-0 p-0 lg:hidden" onClick={() => setMobileNavOpen((open) => !open)} variant="secondary">
-              <Menu aria-hidden="true" size={21} />
+            <Button aria-expanded={mobileNavOpen} aria-label={mobileNavOpen ? 'Fechar navegação' : 'Abrir navegação'} className="h-12 min-h-12 w-12 shrink-0 p-0 lg:hidden" onClick={() => setMobileNavOpen((open) => !open)} variant="secondary">
+              <Menu aria-hidden="true" size={24} />
             </Button>
             <BrandMark className="size-9 shrink-0 rounded-lg object-cover lg:hidden" />
             <div className="min-w-0">
