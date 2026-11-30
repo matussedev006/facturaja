@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { Card } from '@/components/ui/Card'
+import { ContactDetails } from '@/components/ContactDetails'
 import { PageHeader } from '@/components/ui/PageHeader'
 import type { BusinessType } from '@/lib/format'
 import { useSessionStore } from '@/stores/session'
@@ -253,6 +254,29 @@ export function HelpPage() {
             </dd>
           </div>
         </dl>
+      </Card>
+
+      <Card className="grid gap-4">
+        <div className="grid gap-2">
+          <h2 className="text-lg font-semibold text-ink-900">Sobre o FacturaJá e a MathTech</h2>
+          <p className="text-sm leading-6 text-ink-700">
+            O FacturaJá é um sistema de gestão comercial, ponto de venda e controlo de stock,
+            desenvolvido para apoiar pequenas e médias empresas em Moçambique.
+          </p>
+          <p className="text-sm leading-6 text-ink-700">
+            A MathTech é a empresa de software responsável pelo desenvolvimento do FacturaJá.
+          </p>
+        </div>
+        <div className="grid gap-4 border-t border-ink-100 pt-4 sm:grid-cols-2 sm:items-start">
+          <div className="grid content-start gap-1">
+            <h3 className="text-sm font-semibold text-ink-900">Versão actual</h3>
+            <p className="text-sm text-ink-600">Plano Beta</p>
+          </div>
+          <div className="grid content-start gap-2">
+            <h3 className="text-sm font-semibold text-ink-900">Contactos de suporte</h3>
+            <ContactDetails />
+          </div>
+        </div>
       </Card>
     </div>
   )
