@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/ui/PageHeader'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { AppLayout, HomeRedirect } from '@/components/AppLayout'
 import { BrandMark } from '@/components/BrandMark'
+import { ContactDetails } from '@/components/ContactDetails'
 import { LoginPage, RegisterPage, VerifyEmailPage } from '@/pages/AuthPages'
 import { CashPage } from '@/pages/CashPage'
 import { useSessionStore } from '@/stores/session'
@@ -186,9 +187,12 @@ function LandingPage() {
           </div>
         </section>
       </main>
-      <footer className="mx-auto flex max-w-7xl flex-col gap-2 px-5 py-7 text-sm text-ink-500 sm:flex-row sm:items-center sm:justify-between sm:px-8">
-        <Brand />
-        <span>Gestão comercial para empresas moçambicanas.</span>
+      <footer className="mx-auto grid max-w-7xl gap-5 border-t border-ink-200 px-5 py-7 text-sm text-ink-500 sm:grid-cols-2 sm:items-center sm:px-8">
+        <div className="grid gap-2">
+          <Brand />
+          <span>Gestão comercial para empresas moçambicanas.</span>
+        </div>
+        <ContactDetails className="sm:justify-self-end" />
       </footer>
     </div>
   )

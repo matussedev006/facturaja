@@ -351,7 +351,7 @@ export function CatalogPage() {
           />
         ) : (
           <>
-            <Table>
+            <Table className="min-w-[760px]">
               <TableHeader>
                 <TableRow>
                   <TableHead>Produto</TableHead><TableHead>Categoria</TableHead><TableHead>Código de barras</TableHead>
@@ -434,7 +434,7 @@ export function CatalogPage() {
             </div>
           ) : stockMovementsQuery.data.data.length > 0 ? (
             <>
-              <Table>
+              <Table className="min-w-[760px]">
                 <TableHeader>
                   <TableRow><TableHead>Data</TableHead><TableHead>Produto</TableHead><TableHead>Operador</TableHead><TableHead>Tipo</TableHead><TableHead>Motivo</TableHead><TableHead className="text-right">Quantidade</TableHead></TableRow>
                 </TableHeader>

@@ -24,7 +24,7 @@ export function Modal({ open, title, onClose, children, footer }: ModalProps) {
   if (!open) return null
   return createPortal(
     <div
-      className="fixed inset-0 z-50 grid place-items-center bg-ink-900/50 p-4"
+      className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-ink-900/50 p-2 sm:p-4"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}
@@ -32,17 +32,17 @@ export function Modal({ open, title, onClose, children, footer }: ModalProps) {
       <section
         aria-labelledby="modal-title"
         aria-modal="true"
-        className="w-full max-w-lg rounded-lg border border-ink-200 bg-white"
+        className="flex max-h-[90vh] max-h-[90dvh] w-full max-w-[calc(100vw-1rem)] flex-col rounded-lg border border-ink-200 bg-white sm:max-w-lg md:max-w-xl"
         role="dialog"
       >
-        <header className="flex items-center justify-between border-b border-ink-200 px-5 py-4">
-          <h2 className="text-lg font-semibold text-ink-900" id="modal-title">{title}</h2>
+        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-ink-200 px-4 py-3 sm:px-5 sm:py-4">
+          <h2 className="min-w-0 break-words text-lg font-semibold text-ink-900" id="modal-title">{title}</h2>
           <Button aria-label="Fechar janela" className="h-9 min-h-9 w-9 p-0" onClick={onClose} variant="ghost">
             <X aria-hidden="true" size={16} />
           </Button>
         </header>
-        <div className="p-5">{children}</div>
-        {footer && <footer className="border-t border-ink-200 px-5 py-4">{footer}</footer>}
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5">{children}</div>
+        {footer && <footer className="shrink-0 border-t border-ink-200 px-4 py-3 sm:px-5 sm:py-4">{footer}</footer>}
       </section>
     </div>,
     document.body,

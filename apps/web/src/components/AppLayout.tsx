@@ -17,6 +17,7 @@ import {
   Table2,
   Users,
   WalletCards,
+  X,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Navigate, NavLink, Outlet, useNavigate } from 'react-router-dom'
@@ -81,6 +82,22 @@ export function AppLayout() {
   })
 
   useEffect(() => {
+    if (!mobileNavOpen) return
+
+    const previousOverflow = document.body.style.overflow
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileNavOpen(false)
+    }
+
+    document.body.style.overflow = 'hidden'
+    window.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.body.style.overflow = previousOverflow
+      window.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [mobileNavOpen])
+
+  useEffect(() => {
     if (meQuery.data) refreshIdentity(meQuery.data)
     if (meQuery.error instanceof ApiError && meQuery.error.status === 401) {
       clearSession()
@@ -103,16 +120,29 @@ export function AppLayout() {
   }
 
   return (
-    <div className="min-h-screen bg-ink-50 lg:flex">
-      <aside className={`${mobileNavOpen ? 'block' : 'hidden'} border-b border-ink-200 bg-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-60 lg:shrink-0 lg:flex-col lg:border-b-0 lg:border-r`}>
-        <div className="flex h-16 items-center gap-3 border-b border-ink-100 px-5">
-          <BrandMark className="size-9 rounded-lg object-cover" />
-          <span className="text-lg font-bold tracking-tight text-ink-900">FacturaJá</span>
+    <div className="min-h-screen w-full bg-ink-50 lg:flex">
+      {mobileNavOpen && (
+        <button
+          aria-label="Fechar navegação"
+          className="fixed inset-0 z-40 bg-ink-900/50 lg:hidden"
+          onClick={() => setMobileNavOpen(false)}
+          type="button"
+        />
+      )}
+      <aside className={`${mobileNavOpen ? 'translate-x-0' : '-translate-x-full'} fixed inset-y-0 left-0 z-50 flex h-screen h-dvh w-72 max-w-[82vw] shrink-0 flex-col border-r border-ink-200 bg-white transition-transform duration-200 lg:sticky lg:inset-auto lg:top-0 lg:h-screen lg:w-60 lg:max-w-none lg:translate-x-0`}>
+        <div className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-ink-100 px-5">
+          <div className="flex min-w-0 items-center gap-3">
+            <BrandMark className="size-9 rounded-lg object-cover" />
+            <span className="text-lg font-bold tracking-tight text-ink-900">FacturaJá</span>
+          </div>
+          <Button aria-label="Fechar navegação" className="h-11 min-h-11 w-11 shrink-0 p-0 lg:hidden" onClick={() => setMobileNavOpen(false)} variant="ghost">
+            <X aria-hidden="true" size={20} />
+          </Button>
         </div>
-        <nav aria-label="Navegação da aplicação" className="grid gap-1 p-3 lg:flex-1 lg:overflow-y-auto">
+        <nav aria-label="Navegação da aplicação" className="grid flex-1 content-start gap-1 overflow-y-auto p-3">
           {items.map(({ label, path, icon: Icon }) => (
             <NavLink
-              className={({ isActive }) => `flex min-h-9 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors ${isActive ? 'bg-brand-50 text-brand-900' : 'text-ink-600 hover:bg-ink-50 hover:text-ink-900'}`}
+              className={({ isActive }) => `flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors lg:min-h-9 ${isActive ? 'bg-brand-50 text-brand-900' : 'text-ink-600 hover:bg-ink-50 hover:text-ink-900'}`}
               onClick={() => setMobileNavOpen(false)}
               key={path}
               to={path}
@@ -122,18 +152,18 @@ export function AppLayout() {
             </NavLink>
           ))}
         </nav>
-        <div className="hidden border-t border-ink-100 p-4 lg:block">
+        <div className="border-t border-ink-100 p-4">
           <p className="truncate text-sm font-semibold text-ink-800">{user?.name}</p>
           <p className="mt-0.5 truncate text-xs text-ink-500">{user ? roleLabels[user.role] : ''}</p>
           {user?.role !== 'SUPERADMIN' && <p className="mt-1 truncate text-xs text-ink-500">{tenant ? businessTypeLabels[tenant.businessType] : ''}</p>}
         </div>
       </aside>
 
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 overflow-x-clip">
         <header className="flex min-h-16 items-center justify-between gap-4 border-b border-ink-200 bg-white px-4 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
-            <Button aria-expanded={mobileNavOpen} aria-label={mobileNavOpen ? 'Fechar navegação' : 'Abrir navegação'} className="h-9 min-h-9 w-9 shrink-0 p-0 lg:hidden" onClick={() => setMobileNavOpen((open) => !open)} variant="secondary">
-              <Menu aria-hidden="true" size={16} />
+            <Button aria-expanded={mobileNavOpen} aria-label={mobileNavOpen ? 'Fechar navegação' : 'Abrir navegação'} className="h-11 min-h-11 w-11 shrink-0 p-0 lg:hidden" onClick={() => setMobileNavOpen((open) => !open)} variant="secondary">
+              <Menu aria-hidden="true" size={21} />
             </Button>
             <BrandMark className="size-9 shrink-0 rounded-lg object-cover lg:hidden" />
             <div className="min-w-0">
@@ -156,7 +186,7 @@ export function AppLayout() {
             <Button className="min-h-8 px-3 py-1" onClick={() => void meQuery.refetch()} variant="secondary">Tentar novamente</Button>
           </div>
         )}
-        <main className="mx-auto w-full max-w-7xl p-4 sm:p-6 lg:p-8">
+        <main className="mx-auto w-full min-w-0 max-w-7xl p-4 sm:p-6 lg:p-8">
           <Outlet />
         </main>
       </div>

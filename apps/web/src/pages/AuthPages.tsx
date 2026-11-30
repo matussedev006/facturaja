@@ -9,6 +9,7 @@ import { useSessionStore, type SessionTenant, type SessionUser } from '@/stores/
 import { useToastStore } from '@/stores/toast'
 import { Button } from '@/components/ui/Button'
 import { BrandMark } from '@/components/BrandMark'
+import { ContactDetails } from '@/components/ContactDetails'
 import { Card } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Input'
 
@@ -55,10 +56,12 @@ function messageFromError(error: unknown): ApiFieldError {
 function AuthFrame({
   title,
   subtitle,
+  showContactDetails = false,
   children,
 }: {
   title: string
   subtitle: string
+  showContactDetails?: boolean
   children: React.ReactNode
 }) {
   return (
@@ -75,6 +78,12 @@ function AuthFrame({
           <h1 className="mt-7 text-2xl font-bold tracking-tight text-ink-900">{title}</h1>
           <p className="mt-2 text-sm leading-6 text-ink-600">{subtitle}</p>
           {children}
+          {showContactDetails && (
+            <footer className="mt-8 grid gap-3 border-t border-ink-200 pt-5">
+              <h2 className="text-sm font-semibold text-ink-900">Contactos FacturaJá</h2>
+              <ContactDetails />
+            </footer>
+          )}
         </Card>
       </div>
     </main>
@@ -357,7 +366,7 @@ export function RegisterPage() {
   }
 
   return (
-    <AuthFrame title="Criar conta da empresa" subtitle="Registe a empresa e comece a organizar a sua operação.">
+    <AuthFrame showContactDetails title="Criar conta da empresa" subtitle="Registe a empresa e comece a organizar a sua operação.">
       <form className="mt-6 grid gap-4" onSubmit={handleSubmit}>
         {error && <p aria-live="polite" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-danger">{error}</p>}
         <Input autoComplete="organization" error={fieldErrors.tenantName} label="Nome da empresa" name="tenantName" onChange={(event) => setTenantName(event.target.value)} required value={tenantName} />

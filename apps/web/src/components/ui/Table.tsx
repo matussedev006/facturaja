@@ -3,7 +3,7 @@ import type { HTMLAttributes, TableHTMLAttributes, ThHTMLAttributes, TdHTMLAttri
 
 export function Table({ className, ...props }: TableHTMLAttributes<HTMLTableElement>) {
   return (
-    <div className="w-full overflow-x-auto rounded-xl border border-ink-200 bg-white">
+    <div className="w-full min-w-0 max-w-full overflow-x-auto rounded-xl border border-ink-200 bg-white">
       <table className={clsx('w-full border-collapse text-left text-sm', className)} {...props} />
     </div>
   )
